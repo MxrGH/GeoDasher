@@ -1,0 +1,4 @@
+server/data.sqlite
+node_modules/
+dist/
+package-lock.json

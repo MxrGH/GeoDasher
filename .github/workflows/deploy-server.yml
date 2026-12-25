@@ -1,0 +1,35 @@
+name: Deploy server
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      OWNER_KEY: ${{ secrets.OWNER_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Check secrets
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" -a -n "$CLOUDFLARE_ACCOUNT_ID" -a -n "$OWNER_KEY" || { echo "::error::Add the three secrets listed in README.md"; exit 1; }
+      - run: mkdir dist && cp -r index.html css js dist/
+      - name: Create database if needed
+        working-directory: cloud
+        run: |
+          find_id() { npx -y wrangler@4 d1 list --json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).find(d=>d.name==="geodasher")?.uuid||""))'; }
+          ID=$(find_id)
+          if [ -z "$ID" ]; then npx -y wrangler@4 d1 create geodasher; ID=$(find_id); fi
+          sed -i "s/DATABASE_ID/$ID/" wrangler.toml
+          npx -y wrangler@4 d1 execute geodasher --remote --file schema.sql -y
+      - name: Deploy
+        working-directory: cloud
+        run: |
+          npx -y wrangler@4 deploy
+          printf '%s' "$OWNER_KEY" | npx -y wrangler@4 secret put OWNER_KEY

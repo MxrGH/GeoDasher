@@ -1,0 +1,11 @@
+name = "geodasher"
+main = "api.js"
+compatibility_date = "2026-12-01"
+
+[assets]
+directory = "../dist"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "geodasher"
+database_id = "DATABASE_ID"

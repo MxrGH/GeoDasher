@@ -1,0 +1,25 @@
+name: Build Windows exe
+on:
+  workflow_dispatch:
+  push:
+permissions:
+  contents: read
+jobs:
+  exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Set server address
+        if: vars.SERVER_URL != ''
+        shell: bash
+        env:
+          SERVER_URL: ${{ vars.SERVER_URL }}
+        run: node -e 'const fs=require("fs");fs.appendFileSync("js/config.js",`GD.SERVER = ${JSON.stringify(process.env.SERVER_URL)};\n`)'
+      - run: npm install
+      - run: npm run exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GeoDasher-windows
+          path: dist/GeoDasher.exe
