@@ -22,14 +22,14 @@ function openDB(file) {
 
 export function createServer({ dbFile = process.env.DB_FILE || path.join(HERE, 'data.sqlite'), ownerKey = process.env.OWNER_KEY } = {}) {
   const env = { DB: openDB(dbFile), OWNER_KEY: ownerKey };
-  const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+  const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
   return http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://x');
       if (!url.pathname.startsWith('/api/')) {
         // Only the game's own files are public; the database and server code are not.
         const rel = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
-        if (!/^(index\.html|js\/[\w-]+\.js|css\/[\w-]+\.css)$/.test(rel) || !fs.existsSync(path.join(ROOT, rel))) { res.writeHead(404); return res.end(); }
+        if (!/^(index\.html|js\/[\w-]+\.js|css\/[\w-]+\.(css|woff2))$/.test(rel) || !fs.existsSync(path.join(ROOT, rel))) { res.writeHead(404); return res.end(); }
         res.writeHead(200, { 'Content-Type': MIME[path.extname(rel)] });
         return res.end(fs.readFileSync(path.join(ROOT, rel)));
       }

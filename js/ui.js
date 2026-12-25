@@ -84,8 +84,8 @@
 
   function stats() {
     const t = S.totals();
-    return el('div', { className: 'stats' }, S.isOwner ? `👑 ${S.token.name}` : `👤 ${S.name}`, el('span', {}, `★ ${t.stars}`), el('span', {}, `☾ ${t.moons}`),
-      el('span', {}, `🪙 ${t.coins}`), el('span', {}, `◉ ${S.data.orbs}`));
+    return el('div', { className: 'stats' }, S.isOwner ? `👑 ${S.token.name}` : S.name, el('span', {}, `★ ${t.stars}`), el('span', {}, `☾ ${t.moons}`),
+      el('span', {}, `● ${t.coins}`), el('span', {}, `◉ ${S.data.orbs}`));
   }
   function screen(title, ...content) {
     GD.editor.close();
@@ -113,12 +113,17 @@
   const screens = {
     home() {
       menu.hidden = false;
-      menu.replaceChildren(stats(), el('h1', {}, 'GEO', el('b', {}, 'DASHER')),
-        el('div', { className: 'grid home' },
-          btn('▶ Levels', () => show('levels'), 'go big'), btn('☾ Platformer', () => show('moons'), 'big'), btn('📅 Daily', () => show('daily'), 'big'),
-          btn('✏ Create', () => show('create'), 'big'), btn('🌐 Online', () => show('online'), 'big'), btn('🎨 Icon shop', () => show('shop'), 'big'),
-          btn('🏆 Achievements', () => show('awards'), 'big'), btn('👤 Account', () => show('account'), 'big'), btn('⚙ Settings', () => show('settings'), 'big')),
-        el('p', { className: 'hint' }, 'Space / click / tap to jump. Hold to keep jumping. Esc to pause.'));
+      const item = (label, to, cls = '') => btn(label, () => show(to), 'slab ' + cls);
+      const hero = el('canvas', { width: 420, height: 420, className: 'hero' }), g = hero.getContext('2d');
+      g.translate(210, 210); g.rotate(-0.22); g.translate(-210, -210);
+      g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(105, 125, 230, 230);
+      GD.drawPlayer(g, 205, 205, 230, 'cube', 0, 1, S.data.icon);
+      menu.replaceChildren(stats(), el('div', { className: 'title' },
+        el('h1', {}, 'GEO', el('b', {}, 'DASHER')),
+        el('div', { className: 'cols' },
+          el('nav', {}, item('PLAY', 'levels', 'play'), item('Platformer', 'moons'), item('Daily level', 'daily'), item('Online', 'online'), item('Editor', 'create')),
+          hero),
+        el('div', { className: 'row minor' }, item('Icons', 'shop'), item('Achievements', 'awards'), item('Account', 'account'), item('Settings', 'settings'))));
     },
     levels() { screen('Levels', el('div', { className: 'grid' }, ...GD.levels.filter(l => !l.platformer).map(l => card(l, 'levels')))); },
     moons() { screen('Platformer levels', el('p', {}, 'Move with A/D or arrows, jump with Space. Earn moons.'), el('div', { className: 'grid' }, ...GD.levels.filter(l => l.platformer).map(l => card(l, 'moons')))); },

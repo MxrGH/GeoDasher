@@ -38,6 +38,9 @@
       attempt: 0, checkpoints: [], deaths: [], ghost: null, bestX: 0, paused: false, over: false, camX: 0, camY: 0, particles: [] };
     document.body.classList.add('playing');
     document.body.classList.toggle('platformer', !!level.platformer);
+    const solid = new Set(level.objects.filter(o => o.t === 'block').map(o => o.x + ',' + o.y));
+    const has = (x, y) => solid.has(x + ',' + y);
+    run.near = o => ({ u: has(o.x, o.y + 1), d: has(o.x, o.y - 1), l: has(o.x - 1, o.y), r: has(o.x + 1, o.y) });
     restart(true);
     last = performance.now(); acc = 0;
     raf = requestAnimationFrame(frame);
@@ -137,15 +140,14 @@
     const hue = (level.color + (s.x > c.end / 2 ? 40 : 0)) % 360, beat = GD.audio.beat();
     GD.background(g, W, H, hue, run.camX, beat);
 
-    g.fillStyle = `hsl(${hue},70%,12%)`; g.fillRect(0, sy(0), W, H);
-    g.fillStyle = `hsl(${hue},100%,${70 + beat * 25}%)`; g.fillRect(0, sy(0), W, u * 0.08);
-    if (!['cube', 'robot'].includes(s.mode)) { g.fillRect(0, sy(GD.CEIL), W, u * 0.08); g.fillStyle = `hsl(${hue},70%,12%)`; g.fillRect(0, 0, W, Math.max(0, sy(GD.CEIL))); }
+    GD.ground(g, W, sy(0), u, hue, run.camX, beat);
+    if (!['cube', 'robot'].includes(s.mode)) GD.ground(g, W, sy(GD.CEIL), u, hue, run.camX, beat, true);
 
     for (let i = 0; i < level.objects.length; i++) {
       const o = level.objects[i], px = sx(o.x);
       if (px < -u * 2 || px > W + u) continue;
       if (o.t === 'coin' && s.coins.includes(i)) continue;
-      GD.drawObject(g, o, px, sy(o.y + 1), u, time, hue);
+      GD.drawObject(g, o, px, sy(o.y + 1), u, time, hue, run.near(o));
     }
     if (d.settings.hitboxes || run.practice) {
       g.strokeStyle = '#ff0'; g.lineWidth = 1;
@@ -171,7 +173,7 @@
     const pct = GD.progress(c, s);
     g.fillStyle = 'rgba(0,0,0,.4)'; g.fillRect(W * 0.3, u * 0.3, W * 0.4, u * 0.25);
     g.fillStyle = d.icon.primary; g.fillRect(W * 0.3, u * 0.3, W * 0.4 * (pct / 100), u * 0.25);
-    g.fillStyle = '#fff'; g.textAlign = 'left'; g.font = `bold ${u * 0.4}px sans-serif`;
+    g.fillStyle = '#fff'; g.textAlign = 'left'; g.font = `${u * 0.4}px Russo, sans-serif`;
     g.fillText(pct + '%', W * 0.71, u * 0.55);
     g.fillText(`${run.practice ? 'PRACTICE · ' : ''}Attempt ${run.attempt}`, u * 0.4, u * 0.6);
   }
