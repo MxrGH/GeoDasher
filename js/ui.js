@@ -23,9 +23,68 @@
   }
   const hideOverlay = () => { over.hidden = true; over.replaceChildren(); };
 
+  const crown = (name, isOwner) => (isOwner ? '👑 ' : '') + name;
+
+  // Lets the player get a Newgrounds song onto this device.
+  function songDialog(id) {
+    if (!id) return toast('Set a Newgrounds song ID first');
+    const file = el('input', { type: 'file', accept: 'audio/*' });
+    const done = () => { hideOverlay(); toast('Song ready'); };
+    file.onchange = () => attempt(() => GD.songs.put(id, file.files[0]), done);
+    const lines = window.desktop
+      ? ['Press the button, then use the Download button on the Newgrounds page. The game picks the file up.', btn('Open Newgrounds', () => attempt(async () => {
+        const data = await window.desktop.getSong(id);
+        await GD.songs.put(id, new Blob([data], { type: 'audio/mpeg' }));
+      }, done), 'go')]
+      : ['Download the MP3 from the Newgrounds page, then choose the file here.', el('a', { href: GD.songs.page(id), target: '_blank', rel: 'noopener', textContent: 'Open song page' })];
+    overlay(`Newgrounds song ${id}`, [...lines, 'Or choose a file you already have:', file], [['Close', hideOverlay]]);
+  }
+
+  function rateDialog(info, reload) {
+    const stars = el('select', {}, ...Array.from({ length: 11 }, (_, i) => el('option', { value: i }, i ? `${i} stars / moons` : 'Unrated')));
+    const diff = el('select', {}, ...['Auto', 'Easy', 'Normal', 'Hard', 'Harder', 'Insane', 'Demon'].map(d => el('option', { value: d }, d)));
+    stars.value = info.stars; diff.value = info.difficulty || 'Normal';
+    overlay(`Rate “${info.name}”`, [stars, diff], [['Save rating', () => attempt(() => S.api(`levels/${info.id}/rate`, { stars: +stars.value, difficulty: diff.value }), () => { hideOverlay(); reload(); })], ['Cancel', hideOverlay]]);
+  }
+
+  async function comments(info) {
+    await attempt(async () => {
+      const r = await S.api(`levels/${info.id}/comments`);
+      const box = el('input', { placeholder: 'Write a comment', maxLength: 200 });
+      const rows = r.comments.map(c => el('div', { className: 'comment' }, el('b', {}, crown(c.name, c.owner) + ': '), c.text,
+        (S.isOwner || S.token?.name === c.name) && btn('✖', () => attempt(() => S.api('comments/' + c.id, null, 'DELETE'), () => comments(info)))));
+      overlay(`Comments on ${info.name}`, [...(rows.length ? rows : ['No comments yet']), box],
+        [['Post', () => attempt(() => S.api(`levels/${info.id}/comments`, { text: box.value }), () => comments(info))], ['Close', hideOverlay]]);
+    });
+  }
+
+  function onlineCard(info, reload) {
+    // Refresh the reward on levels already beaten, in case the rating changed.
+    const p = S.data.progress['online-' + info.id];
+    if (p) { p.award = info.stars ? { stars: info.stars, platformer: !!info.platformer } : null; S.save(); }
+    return el('div', { className: 'card' }, el('h3', {}, info.name),
+      el('p', {}, `by ${crown(info.author, info.authorOwner)}`),
+      el('p', {}, info.stars ? `${info.difficulty} · ${info.stars} ${info.platformer ? '☾' : '★'}` : 'Unrated'),
+      el('p', {}, `♥ ${info.likes} · ⬇ ${info.downloads}${info.song ? ` · ♪ ${info.song}` : ''}`),
+      el('div', { className: 'row' },
+        btn('▶ Play', () => attempt(async () => {
+          const r = await S.api('levels/' + info.id);
+          play(Object.assign(GD.sanitize(r.level), { id: 'online-' + info.id, onlineId: info.id, stars: r.stars }), 'online');
+        }), 'go'),
+        info.song ? btn('♪ Song', () => songDialog(info.song)) : null,
+        S.isOwner ? btn('★ Rate', () => rateDialog(info, reload), 'go') : null,
+        btn(`💬 ${info.comments}`, () => comments(info)),
+        btn('♥', () => attempt(() => S.api(`levels/${info.id}/like`, {}), reload)),
+        btn('Times', () => attempt(async () => {
+          const r = await S.api('levels/' + info.id);
+          overlay('Fastest clears', r.scores.length ? r.scores.map((s, i) => `${i + 1}. ${crown(s.name, s.owner)}: ${s.time.toFixed(2)}s`) : ['No clears yet'], [['Close', hideOverlay]]);
+        })),
+        S.isOwner || S.token?.name === info.author ? btn('🗑', () => confirm(`Delete "${info.name}" from the server?`) && attempt(() => S.api('levels/' + info.id, null, 'DELETE'), reload)) : null));
+  }
+
   function stats() {
     const t = S.totals();
-    return el('div', { className: 'stats' }, `👤 ${S.name}`, el('span', {}, `★ ${t.stars}`), el('span', {}, `☾ ${t.moons}`),
+    return el('div', { className: 'stats' }, S.isOwner ? `👑 ${S.token.name}` : `👤 ${S.name}`, el('span', {}, `★ ${t.stars}`), el('span', {}, `☾ ${t.moons}`),
       el('span', {}, `🪙 ${t.coins}`), el('span', {}, `◉ ${S.data.orbs}`));
   }
   function screen(title, ...content) {
@@ -80,7 +139,7 @@
       const d = S.data, preview = el('canvas', { width: 120, height: 120 });
       GD.drawPlayer(preview.getContext('2d'), 60, 60, 80, 'cube', 0, 1, d.icon);
       const row = (title, kind, key) => el('div', {}, el('h3', {}, title), el('div', { className: 'row' }, ...S.shop.filter(i => i.kind === kind).map(item => {
-        const owned = d.owned.includes(item.id);
+        const owned = S.owns(item);
         const need = item.need ? Object.entries(item.need).map(([k, v]) => `${v} ${k}`).join() : '';
         const b = btn(owned ? (d.icon[key] === item.value ? '✔' : ' ') : !S.unlocked(item) ? `🔒 ${need}` : `◉ ${item.cost}`, () => {
           if (!S.buy(item)) return toast(S.unlocked(item) ? 'Not enough orbs' : `Needs ${need}`);
@@ -98,41 +157,32 @@
         el('p', {}, `Attempts: ${S.data.attempts} · Jumps: ${S.data.jumps}`));
     },
     account() {
-      const form = (title, note, onLogin, onRegister) => {
+      const form = (title, note, onLogin, onRegister, key) => {
         const name = el('input', { placeholder: 'Username', autocomplete: 'username' }), pass = el('input', { type: 'password', placeholder: 'Password' });
         const go = fn => attempt(() => fn(name.value.trim(), pass.value), () => { toast('Welcome!'); show('account'); });
-        return el('div', { className: 'card' }, el('h3', {}, title), el('p', {}, note), name, pass, el('div', { className: 'row' }, btn('Log in', () => go(onLogin)), btn('Register', () => go(onRegister))));
+        return el('div', { className: 'card' }, el('h3', {}, title), el('p', {}, note), name, pass, key, el('div', { className: 'row' }, btn('Log in', () => go(onLogin)), btn('Register', () => go(onRegister))));
       };
+      const ownerKey = el('input', { type: 'password', placeholder: 'Owner key (owner only, to register)' });
       const local = S.user
         ? el('div', { className: 'card' }, el('h3', {}, 'Device profile'), el('p', {}, `Signed in as ${S.name}`), btn('Log out', () => { S.logout(); show('account'); }))
         : form('Device profile', 'Separate progress per player, stored in this browser.', (n, p) => S.login(n, p), (n, p) => S.register(n, p));
       const online = S.token
-        ? el('div', { className: 'card' }, el('h3', {}, 'Online account'), el('p', {}, `Signed in as ${S.token.name}`), el('div', { className: 'row' },
+        ? el('div', { className: 'card' }, el('h3', {}, 'Online account'), el('p', {}, `Signed in as ${crown(S.token.name, S.isOwner)}`), el('div', { className: 'row' },
           btn('Upload save', () => attempt(() => S.cloudSave(), () => toast('Saved to cloud'))),
           btn('Download save', () => confirm('Replace progress on this device with the cloud save?') && attempt(() => S.cloudLoad(), () => show('account'))),
           btn('Log out', () => { S.onlineLogout(); show('account'); })))
-        : form('Online account', 'Cloud save and publishing. Needs the GeoDasher server.', (n, p) => S.onlineAuth('login', n, p), (n, p) => S.onlineAuth('register', n, p));
+        : form('Online account', 'Cloud save and publishing. Needs the GeoDasher server.', (n, p) => S.onlineAuth('login', n, p), (n, p) => S.onlineAuth('register', n, p, ownerKey.value), ownerKey);
       screen('Account', el('div', { className: 'grid' }, local, online));
     },
     online() {
       const list = el('div', { className: 'grid' }), search = el('input', { placeholder: 'Search levels or creators' });
+      const rated = el('input', { type: 'checkbox' });
       const load = () => attempt(async () => {
-        const { levels } = await S.api('levels?q=' + encodeURIComponent(search.value));
-        list.replaceChildren(...levels.map(info => el('div', { className: 'card' }, el('h3', {}, info.name), el('p', {}, `by ${info.author} · ♥ ${info.likes} · ⬇ ${info.downloads}`),
-          el('div', { className: 'row' },
-            btn('▶ Play', () => attempt(async () => {
-              const r = await S.api('levels/' + info.id);
-              play(Object.assign(GD.sanitize(r.level), { id: 'online-' + info.id, onlineId: info.id }), 'online');
-            }), 'go'),
-            btn('♥ Like', () => attempt(() => S.api('like', { level: info.id }), load)),
-            btn('Times', () => attempt(async () => {
-              const r = await S.api('levels/' + info.id);
-              overlay('Fastest clears', r.scores.length ? r.scores.map((s, i) => `${i + 1}. ${s.name}: ${s.time.toFixed(2)}s`) : ['No clears yet'], [['Close', hideOverlay]]);
-            }))))));
-        if (!levels.length) list.replaceChildren(el('p', {}, 'No levels found.'));
+        const { levels } = await S.api(`levels?q=${encodeURIComponent(search.value)}${rated.checked ? '&rated=1' : ''}`);
+        list.replaceChildren(...(levels.length ? levels.map(i => onlineCard(i, () => show('online'))) : [el('p', {}, 'No levels found.')]));
       });
-      search.onchange = load;
-      screen('Online levels', el('div', { className: 'row' }, search, btn('Search', load)), list);
+      search.onchange = rated.onchange = load;
+      screen('Online levels', el('div', { className: 'row' }, search, el('label', {}, 'Rated only', rated), btn('Search', load)), list);
       load();
     },
     settings() {
@@ -142,14 +192,14 @@
         i.oninput = () => { s[key] = type === 'range' ? +i.value : i.checked; S.save(); };
         return el('label', {}, label, i);
       };
-      const server = el('input', { value: S.data.server, placeholder: 'blank = same address as this page' });
+      const server = el('input', { value: S.data.server, placeholder: GD.SERVER || 'blank = same address as this page' });
       server.onchange = () => { S.data.server = server.value.trim(); S.onlineLogout(); S.save(); };
       screen('Settings', opt('Volume', 'volume', 'range'), opt('Ghost of your best run', 'ghost', 'checkbox'), opt('Show hitboxes', 'hitboxes', 'checkbox'), el('label', {}, 'Server URL', server));
     },
   };
   function show(name) { GD.game.stop(); hideOverlay(); screens[name](); }
 
-  GD.ui = { el, toast, overlay, hideOverlay, show, hide };
+  GD.ui = { el, btn, songDialog, toast, overlay, hideOverlay, show, hide };
   document.getElementById('pause').onclick = () => GD.game.pause();
   document.getElementById('cp').onclick = () => GD.game.checkpoint();
   show('home');

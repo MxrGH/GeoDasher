@@ -6,6 +6,7 @@
 
   const fresh = () => ({ progress: {}, orbs: 0, attempts: 0, jumps: 0, myLevels: [], owned: ['c0', 'c1', 'f0'],
     icon: { primary: '#4dff88', secondary: '#3bc8ff', face: 0 }, achievements: [], settings: { volume: 0.5, hitboxes: false, ghost: true }, server: '' });
+  const clean = l => Object.assign(GD.sanitize(l), { id: String(l.id), verified: !!l.verified });
 
   const SHOP = [
     ...['#4dff88', '#3bc8ff', '#ff6bd6', '#ffd93b', '#ff4d4d', '#b06bff', '#ff7a3b', '#ffffff', '#222233']
@@ -63,11 +64,14 @@
       }
       // Daily stars persist after the day passes.
       for (const [id, p] of Object.entries(this.data.progress)) if (id.startsWith('daily-') && p.best === 100) stars += 4;
+      // Levels rated by the owner.
+      for (const p of Object.values(this.data.progress)) if (p.award && p.best === 100) p.award.platformer ? (moons += p.award.stars) : (stars += p.award.stars);
       return { stars, moons, coins };
     },
     record(level, pct, coins, time) {
       const p = this.data.progress[level.id] || (this.data.progress[level.id] = { best: 0, practice: 0, coins: [] });
       if (pct > p.best) { this.data.orbs += Math.round((pct - p.best) * (level.official ? level.stars : 1)); p.best = pct; }
+      if (level.onlineId) p.award = level.stars ? { stars: level.stars, platformer: !!level.platformer } : null;
       if (pct === 100) {
         for (const c of coins) if (!p.coins.includes(c)) p.coins.push(c);
         if (time && (!p.time || time < p.time)) p.time = time;
@@ -76,12 +80,15 @@
     },
 
     shop: SHOP,
+    get isOwner() { return !!this.token?.owner; },
+    owns(item) { return this.isOwner || this.data.owned.includes(item.id); },
     unlocked(item) {
+      if (this.isOwner) return true;
       const t = this.totals();
       return !item.need || Object.entries(item.need).every(([k, v]) => t[k] >= v);
     },
     buy(item) {
-      if (this.data.owned.includes(item.id)) return true;
+      if (this.owns(item)) return true;
       if (!this.unlocked(item) || this.data.orbs < item.cost) return false;
       this.data.orbs -= item.cost; this.data.owned.push(item.id); this.save(); return true;
     },
@@ -104,23 +111,25 @@
       return got.map(a => a[1]);
     },
 
-    // ---- online (only when the bundled server is running) ----
+    // ---- online ----
     get token() { return read('gd.token', null); },
-    async api(path, body) {
-      const base = this.data.server.replace(/\/$/, '');
-      const res = await fetch(base + '/api/' + path, {
-        method: body ? 'POST' : 'GET',
+    get serverURL() { return (this.data.server || GD.SERVER || '').replace(/\/$/, ''); },
+    async api(path, body, method) {
+      const res = await fetch(this.serverURL + '/api/' + path, {
+        method: method || (body ? 'POST' : 'GET'),
         headers: Object.assign({ 'Content-Type': 'application/json' }, this.token ? { Authorization: 'Bearer ' + this.token.token } : {}),
         body: body ? JSON.stringify(body) : undefined,
-      }).catch(() => { throw new Error('No server reachable. Start it with: node server/server.js'); });
+      }).catch(() => { throw new Error('No server reachable. Check the Server URL in Settings.'); });
       const json = await res.json().catch(() => { throw new Error('No GeoDasher server at that address'); });
       if (!res.ok) throw new Error(json.error || 'Request failed');
       return json;
     },
-    async onlineAuth(kind, name, password) {
+    async onlineAuth(kind, name, password, ownerKey) {
       this.check(name, password);
-      const r = await this.api(kind, { name, password });
-      write('gd.token', { token: r.token, name: r.name });
+      // Stretch the password here: free cloud servers allow very little CPU time per request.
+      const stretched = await this.hash(password, 'geodasher:' + name.toLowerCase());
+      const r = await this.api(kind, { name, password: stretched, ownerKey: ownerKey || undefined });
+      write('gd.token', { token: r.token, name: r.name, owner: r.owner, server: this.serverURL });
     },
     onlineLogout() { write('gd.token', null); },
     cloudSave() { return this.api('save', { save: this.data }); },
@@ -128,7 +137,7 @@
       const { save } = await this.api('save');
       if (!save) throw new Error('No cloud save yet');
       const d = Object.assign(fresh(), save, { server: this.data.server });
-      d.myLevels = (Array.isArray(d.myLevels) ? d.myLevels : []).map(l => Object.assign(GD.sanitize(l), { id: String(l.id) }));
+      d.myLevels = (Array.isArray(d.myLevels) ? d.myLevels : []).map(clean);
       this.data = d; this.save();
     },
   };

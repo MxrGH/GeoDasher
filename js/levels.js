@@ -106,7 +106,7 @@
     return {
       name: String(raw.name || 'Untitled').slice(0, 30), author: String(raw.author || 'Guest').slice(0, 20),
       color: num(raw.color, 0, 360, 200), bpm: num(raw.bpm, 80, 200, 128), seed: num(raw.seed, 0, 9999, 1),
-      speed: Math.round(num(raw.speed, 0, 3, 1)), mode: GD.MODES.includes(raw.mode) ? raw.mode : 'cube',
+      song: Math.round(num(raw.song, 0, 99999999, 0)), speed: Math.round(num(raw.speed, 0, 3, 1)), mode: GD.MODES.includes(raw.mode) ? raw.mode : 'cube',
       platformer: !!raw.platformer, objects,
     };
   }

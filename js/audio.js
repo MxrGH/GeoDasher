@@ -1,7 +1,7 @@
 // Procedural chiptune: every level gets its own original track from its seed and tempo.
 (function () {
   const GD = window.GD;
-  let ac, master, timer, step = 0, next = 0, song, startedAt = 0;
+  let ac, master, timer, step = 0, next = 0, song, startedAt = 0, track = null, wanted = 0;
   const scale = [0, 3, 5, 7, 10, 12, 15, 17];
   const freq = n => 110 * Math.pow(2, n / 12);
 
@@ -39,14 +39,28 @@
   GD.audio = {
     play(level) {
       this.stop();
+      const ticket = ++wanted;
+      // Use the level's Newgrounds song if this device has it, otherwise the generated track.
+      if (level.song && GD.songs) {
+        GD.songs.url(level.song).then(url => {
+          if (ticket !== wanted) return;
+          if (!url) return this.synth(level);
+          track = new Audio(url); track.volume = GD.store.data.settings.volume; track.loop = true;
+          song = { bpm: level.bpm || 128 };
+          track.play().catch(() => this.synth(level));
+        });
+      } else this.synth(level);
+    },
+    synth(level) {
       if (!ctx()) return;
       song = { bpm: level.bpm || 128, seed: level.seed || 1 };
       step = 0; next = startedAt = ac.currentTime + 0.05;
       timer = setInterval(schedule, 40); schedule();
     },
-    stop() { clearInterval(timer); timer = null; },
+    stop() { wanted++; clearInterval(timer); timer = null; track?.pause(); track = null; },
     // 0..1 pulse on each beat, used to make the scenery react to the music.
     beat() {
+      if (track) return Math.pow(1 - (((track.currentTime * song.bpm) / 60) % 1), 3);
       if (!timer) return 0;
       const b = (Math.max(0, ac.currentTime - startedAt) * song.bpm) / 60;
       return Math.pow(1 - (b % 1), 3);

@@ -5,7 +5,7 @@
   let ed = null, raf = 0;
 
   const blank = () => ({ id: 'my-' + Date.now().toString(36), name: 'My Level', color: 200, bpm: 128, seed: Date.now() % 1000,
-    speed: 1, mode: 'cube', platformer: false, objects: [{ t: 'end', x: 60, y: 0 }], verified: false });
+    speed: 1, song: 0, mode: 'cube', platformer: false, objects: [{ t: 'end', x: 60, y: 0 }], verified: false });
 
   function open(level) {
     close();
@@ -122,7 +122,7 @@
       return el('label', {}, label, input);
     };
     ui().overlay('Level settings', [
-      field('Name', 'name', 'text'), field('Color (0-360)', 'color', 'number'), field('Tempo (BPM)', 'bpm', 'number'), field('Music seed', 'seed', 'number'),
+      field('Name', 'name', 'text'), field('Color (0-360)', 'color', 'number'), field('Tempo (BPM)', 'bpm', 'number'), field('Music seed', 'seed', 'number'), field('Newgrounds song ID (0 = generated music)', 'song', 'number'), ui().btn('Get this song', () => ui().songDialog(L.song)),
       field('Start mode', 'mode', 'select', GD.MODES.map(m => [m, m])), field('Start speed', 'speed', 'select', [[0, 'slow'], [1, 'normal'], [2, 'fast'], [3, 'very fast']]),
       field('Platformer', 'platformer', 'checkbox'),
     ], [['Done', ui().hideOverlay]]);

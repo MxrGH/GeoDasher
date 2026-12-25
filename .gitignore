@@ -1,3 +1,4 @@
-server/data.json
-server/data.json.tmp
+server/data.sqlite
 node_modules/
+dist/
+package-lock.json

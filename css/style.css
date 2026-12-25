@@ -26,6 +26,9 @@ label { display: block; text-align: left; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; align-items: center; margin-top: 8px; }
 .row.between { justify-content: space-between; }
 .row input { width: auto; flex: 1; }
+.comment { text-align: left; margin: 6px 0; overflow-wrap: anywhere; }
+.comment button { padding: 0 6px; margin-left: 8px; }
+a { color: #3bc8ff; }
 .bar { height: 8px; background: #000; border-radius: 4px; overflow: hidden; margin: 6px 0; }
 .bar i { display: block; height: 100%; background: #4dff88; }
 .swatch { min-width: 52px; min-height: 40px; text-shadow: 0 0 4px #000; }
