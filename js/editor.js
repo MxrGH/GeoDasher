@@ -1,0 +1,172 @@
+(function () {
+  const GD = window.GD, ui = () => GD.ui;
+  const canvas = document.getElementById('game');
+  const g = canvas.getContext('2d');
+  let ed = null, raf = 0;
+
+  const blank = () => ({ id: 'my-' + Date.now().toString(36), name: 'My Level', color: 200, bpm: 128, seed: Date.now() % 1000,
+    speed: 1, mode: 'cube', platformer: false, objects: [{ t: 'end', x: 60, y: 0 }], verified: false });
+
+  function open(level) {
+    close();
+    ed = { level: level ? JSON.parse(JSON.stringify(level)) : blank(), tool: 'block', camX: -2, camY: -2, zoom: 1, undo: [], redo: [], drag: null };
+    document.body.classList.add('editing');
+    buildBar();
+    raf = requestAnimationFrame(draw);
+  }
+  function close() { cancelAnimationFrame(raf); ed = null; document.body.classList.remove('editing'); }
+
+  const unit = () => (canvas.height / 16) * ed.zoom;
+  function cell(e) {
+    const r = canvas.getBoundingClientRect(), k = canvas.width / r.width, u = unit();
+    return { x: Math.floor((e.clientX - r.left) * k / u + ed.camX), y: Math.floor((canvas.height - (e.clientY - r.top) * k) / u + ed.camY) };
+  }
+  function snapshot() {
+    ed.undo.push(JSON.stringify(ed.level.objects)); if (ed.undo.length > 100) ed.undo.shift();
+    ed.redo = [];
+  }
+  function history(from, to) {
+    if (!from.length) return;
+    to.push(JSON.stringify(ed.level.objects)); ed.level.objects = JSON.parse(from.pop()); ed.level.verified = false;
+  }
+  function apply(p) {
+    const L = ed.level;
+    if (p.x < 0 || p.y < 0 || p.y > 29 || p.x > 4999) return;
+    const at = L.objects.findIndex(o => o.x === p.x && o.y === p.y);
+    if (ed.tool === 'erase') { if (at >= 0) { L.objects.splice(at, 1); L.verified = false; } return; }
+    if (at >= 0 && L.objects[at].t === ed.tool) return;
+    if (ed.tool === 'end') L.objects = L.objects.filter(o => o.t !== 'end');
+    else if (ed.tool === 'coin' && L.objects.filter(o => o.t === 'coin').length >= 3) return ui().toast('Max 3 coins');
+    const i = L.objects.findIndex(o => o.x === p.x && o.y === p.y);
+    if (i >= 0) L.objects.splice(i, 1);
+    L.objects.push({ t: ed.tool, x: p.x, y: p.y }); L.verified = false;
+  }
+
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+  canvas.addEventListener('pointerdown', e => {
+    if (!ed) return;
+    canvas.setPointerCapture(e.pointerId);
+    if (ed.tool === 'pan' || e.button === 1 || e.shiftKey) ed.drag = { pan: true, x: e.clientX, y: e.clientY };
+    else {
+      snapshot(); ed.drag = { pan: false };
+      const keep = ed.tool; if (e.button === 2) ed.tool = 'erase';
+      ed.drag.tool = ed.tool; apply(cell(e)); ed.tool = keep;
+    }
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (!ed || !ed.drag) return;
+    if (ed.drag.pan) {
+      const k = canvas.width / canvas.clientWidth / unit();
+      ed.camX -= (e.clientX - ed.drag.x) * k; ed.camY += (e.clientY - ed.drag.y) * k;
+      ed.drag.x = e.clientX; ed.drag.y = e.clientY;
+    } else { const keep = ed.tool; ed.tool = ed.drag.tool; apply(cell(e)); ed.tool = keep; }
+  });
+  addEventListener('pointerup', () => { if (ed) ed.drag = null; });
+  canvas.addEventListener('wheel', e => {
+    if (!ed) return;
+    e.preventDefault();
+    if (e.ctrlKey) ed.zoom = Math.max(0.4, Math.min(2.5, ed.zoom * (e.deltaY > 0 ? 0.9 : 1.1)));
+    else ed.camX += (e.deltaX + e.deltaY) / 60;
+  }, { passive: false });
+  addEventListener('keydown', e => {
+    if (!ed || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { e.preventDefault(); e.shiftKey ? history(ed.redo, ed.undo) : history(ed.undo, ed.redo); }
+    else if ((e.ctrlKey || e.metaKey) && e.code === 'KeyY') { e.preventDefault(); history(ed.redo, ed.undo); }
+    else if (e.code === 'ArrowRight' || e.code === 'KeyD') ed.camX += 4;
+    else if (e.code === 'ArrowLeft' || e.code === 'KeyA') ed.camX -= 4;
+    else if (e.code === 'ArrowUp') ed.camY += 2;
+    else if (e.code === 'ArrowDown') ed.camY -= 2;
+  });
+
+  function draw(now) {
+    if (!ed) return;
+    raf = requestAnimationFrame(draw);
+    const W = canvas.width, H = canvas.height, u = unit(), L = ed.level;
+    const sx = x => (x - ed.camX) * u, sy = y => H - (y - ed.camY) * u;
+    GD.background(g, W, H, L.color, ed.camX, 0);
+    g.strokeStyle = 'rgba(255,255,255,.12)'; g.lineWidth = 1; g.beginPath();
+    for (let x = Math.floor(ed.camX); x < ed.camX + W / u + 1; x++) { g.moveTo(sx(x), 0); g.lineTo(sx(x), H); }
+    for (let y = Math.floor(ed.camY); y < ed.camY + H / u + 1; y++) { g.moveTo(0, sy(y)); g.lineTo(W, sy(y)); }
+    g.stroke();
+    g.fillStyle = '#fff'; g.fillRect(0, sy(0), W, 3); g.fillStyle = 'rgba(255,255,255,.4)'; g.fillRect(0, sy(GD.CEIL), W, 2);
+    g.strokeStyle = '#4dff88'; g.strokeRect(sx(0), sy(1), u, u);
+    for (const o of L.objects) if (sx(o.x) > -u * 2 && sx(o.x) < W + u) GD.drawObject(g, o, sx(o.x), sy(o.y + 1), u, now / 1000, L.color);
+  }
+
+  function save() {
+    const d = GD.store.data, i = d.myLevels.findIndex(l => l.id === ed.level.id);
+    const copy = JSON.parse(JSON.stringify(ed.level));
+    if (i >= 0) d.myLevels[i] = copy; else d.myLevels.push(copy);
+    GD.store.save(); GD.store.newAchievements(); ui().toast('Saved');
+  }
+
+  // Play from the start (a full clear verifies the level) or from the left edge of the view.
+  function test(fromHere) {
+    const keep = { level: ed.level, camX: ed.camX, camY: ed.camY, tool: ed.tool, undo: ed.undo, redo: ed.redo, zoom: ed.zoom };
+    close(); ui().hide();
+    GD.game.start(keep.level, { editor: true, practice: false, startX: fromHere ? Math.max(0, keep.camX + 2) : 0,
+      onExit: () => { ui().hide(); open(keep.level); Object.assign(ed, keep, { level: ed.level }); ed.level.verified = keep.level.verified; } });
+    if (!fromHere) GD.game.onVerified(() => { keep.level.verified = true; });
+  }
+
+  function settings() {
+    const L = ed.level, el = ui().el;
+    const field = (label, key, type, extra) => {
+      const input = el(type === 'select' ? 'select' : 'input', type === 'select' ? {} : { type });
+      if (type === 'select') extra.forEach(([v, t]) => input.append(el('option', { value: v }, t)));
+      if (type === 'checkbox') input.checked = L[key]; else input.value = L[key];
+      input.onchange = () => {
+        L[key] = type === 'checkbox' ? input.checked : type === 'number' || key === 'speed' ? +input.value : input.value;
+        Object.assign(L, GD.sanitize(L), { id: L.id }); L.verified = false;
+      };
+      return el('label', {}, label, input);
+    };
+    ui().overlay('Level settings', [
+      field('Name', 'name', 'text'), field('Color (0-360)', 'color', 'number'), field('Tempo (BPM)', 'bpm', 'number'), field('Music seed', 'seed', 'number'),
+      field('Start mode', 'mode', 'select', GD.MODES.map(m => [m, m])), field('Start speed', 'speed', 'select', [[0, 'slow'], [1, 'normal'], [2, 'fast'], [3, 'very fast']]),
+      field('Platformer', 'platformer', 'checkbox'),
+    ], [['Done', ui().hideOverlay]]);
+  }
+
+  function share() {
+    const el = ui().el, box = el('textarea', { rows: 6, value: JSON.stringify(ed.level) });
+    ui().overlay('Level code', ['Copy this to share, or paste a code and press Load.', box], [
+      ['Copy', () => navigator.clipboard?.writeText(box.value).then(() => ui().toast('Copied'), () => box.select())],
+      ['Load', () => {
+        try { const next = GD.sanitize(JSON.parse(box.value)); snapshot(); Object.assign(ed.level, next, { verified: false }); ui().hideOverlay(); }
+        catch { ui().toast('That is not a valid level code'); }
+      }],
+      ['Close', ui().hideOverlay],
+    ]);
+  }
+
+  async function publish() {
+    if (!ed.level.verified) return ui().toast('Beat it from the start first (▶ Test) to verify');
+    try {
+      await GD.store.api('levels', { level: ed.level });
+      ui().toast('Published!');
+    } catch (e) { ui().toast(e.message); }
+  }
+
+  function buildBar() {
+    const el = ui().el, bar = document.getElementById('editorbar'), pal = document.getElementById('palette');
+    const btn = (label, fn) => el('button', { onclick: fn }, label);
+    bar.replaceChildren(
+      btn('← Back', () => { save(); close(); ui().show('create'); }), btn('Save', save), btn('▶ Test', () => test(false)), btn('▶ From here', () => test(true)),
+      btn('Undo', () => history(ed.undo, ed.redo)), btn('Redo', () => history(ed.redo, ed.undo)),
+      btn('−', () => { ed.zoom = Math.max(0.4, ed.zoom * 0.8); }), btn('+', () => { ed.zoom = Math.min(2.5, ed.zoom * 1.25); }),
+      btn('Settings', settings), btn('Share', share), btn('Publish', publish));
+    pal.replaceChildren(...['pan', 'erase', ...GD.TYPES].map(t => {
+      const c = el('canvas', { width: 40, height: 40 }), cg = c.getContext('2d');
+      const tall = /^(mode|speed|grav|size)_/.test(t);
+      if (t === 'pan' || t === 'erase') { cg.fillStyle = '#fff'; cg.font = '26px sans-serif'; cg.textAlign = 'center'; cg.fillText(t === 'pan' ? '✥' : '✖', 20, 29); }
+      else if (tall) GD.drawObject(cg, { t }, 14, 24, 12, 0, 200);
+      else GD.drawObject(cg, { t }, 6, 6, 28, 0, 200);
+      const b = el('button', { title: t.replace('_', ' '), className: t === ed.tool ? 'on' : '' }, c);
+      b.onclick = () => { ed.tool = t; [...pal.children].forEach(x => x.classList.toggle('on', x === b)); };
+      return b;
+    }));
+  }
+
+  GD.editor = { open, close };
+})();

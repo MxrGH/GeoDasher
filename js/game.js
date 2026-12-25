@@ -1,0 +1,192 @@
+// Runs one level: input, fixed-step simulation, practice checkpoints, ghost and drawing.
+(function () {
+  const GD = window.GD;
+  const canvas = document.getElementById('game');
+  const g = canvas.getContext('2d');
+  const input = { jump: false, left: false, right: false };
+  let run = null, raf = 0, last = 0, acc = 0;
+
+  function fit() {
+    const r = window.devicePixelRatio || 1;
+    canvas.width = innerWidth * r; canvas.height = innerHeight * r;
+  }
+  addEventListener('resize', fit); fit();
+
+  const keyMap = { Space: 'jump', ArrowUp: 'jump', KeyW: 'jump', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
+  addEventListener('keydown', e => {
+    if (!run || /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+    if (keyMap[e.code]) { input[keyMap[e.code]] = true; e.preventDefault(); }
+    else if (e.code === 'Escape' || e.code === 'KeyP') togglePause();
+    else if (e.repeat) return;
+    else if (e.code === 'KeyR') restart();
+    else if (e.code === 'KeyZ' && run.practice) checkpoint();
+    else if (e.code === 'KeyX' && run.practice) run.checkpoints.pop();
+  });
+  addEventListener('keyup', e => { if (keyMap[e.code]) input[keyMap[e.code]] = false; });
+  canvas.addEventListener('pointerdown', e => { e.preventDefault(); if (run) input.jump = true; });
+  for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, () => { input.jump = false; });
+  addEventListener('blur', () => { input.jump = input.left = input.right = false; if (run && !run.paused && !run.over) togglePause(); });
+  for (const b of document.querySelectorAll('[data-hold]')) {
+    b.addEventListener('pointerdown', e => { e.preventDefault(); input[b.dataset.hold] = true; });
+    for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => { input[b.dataset.hold] = false; });
+  }
+
+  function start(level, opts = {}) {
+    stop();
+    const c = GD.compile(level);
+    run = { level, c, practice: !!opts.practice, onExit: opts.onExit, startX: opts.startX || 0, editor: !!opts.editor,
+      attempt: 0, checkpoints: [], deaths: [], ghost: null, bestX: 0, paused: false, over: false, camX: 0, camY: 0, particles: [] };
+    document.body.classList.add('playing');
+    document.body.classList.toggle('platformer', !!level.platformer);
+    restart(true);
+    last = performance.now(); acc = 0;
+    raf = requestAnimationFrame(frame);
+  }
+
+  function restart(full) {
+    const d = GD.store.data;
+    const cp = run.practice && run.checkpoints[run.checkpoints.length - 1];
+    if (cp) run.s = GD.clone(cp);
+    else {
+      run.s = GD.newState(run.level);
+      if (run.startX) run.s.x = run.startX;
+      GD.audio.play(run.level);
+    }
+    run.s.held = input.jump; run.s.buffer = false;
+    run.attempt++; d.attempts++; run.trace = []; run.tick = 0; run.dead = 0; run.over = false; run.paused = false;
+    if (full === true) run.attempt = 1;
+    GD.ui.hideOverlay();
+  }
+
+  function checkpoint() { if (!run.s.dead) run.checkpoints.push(GD.clone(run.s)); }
+
+  function togglePause() {
+    if (run.over) return;
+    run.paused = !run.paused;
+    if (!run.paused) { GD.ui.hideOverlay(); return; }
+    input.jump = false;
+    GD.ui.overlay('Paused', [`${run.level.name}: ${GD.progress(run.c, run.s)}%`,
+      'Space/click: jump · R: restart · practice: Z place / X remove checkpoint'], [
+      ['Resume', togglePause],
+      ['Restart', () => { run.checkpoints = []; restart(); }],
+      [run.practice ? 'Normal mode' : 'Practice mode', () => { run.practice = !run.practice; run.checkpoints = []; run.startX = 0; restart(); }],
+      ...(run.practice ? [['Place checkpoint', () => { checkpoint(); togglePause(); }]] : []),
+      ['Exit', exit],
+    ]);
+  }
+
+  function die() {
+    const s = run.s;
+    GD.audio.sfx('die'); if (!run.practice) GD.audio.stop();
+    const pct = GD.progress(run.c, s);
+    if (!run.editor && !run.startX) {
+      if (run.practice) { const p = GD.store.data.progress[run.level.id]; if (p) p.practice = Math.max(p.practice, pct); GD.store.save(); }
+      else GD.store.record(run.level, pct, [], 0);
+    }
+    run.deaths.push([s.x, s.y]); if (run.deaths.length > 200) run.deaths.shift();
+    if (s.x > run.bestX && !run.practice) { run.bestX = s.x; run.ghost = run.trace; }
+    for (let i = 0; i < 26; i++) run.particles.push({ x: s.x + 0.45, y: s.y + 0.45, vx: Math.cos(i) * (3 + (i % 5)), vy: Math.sin(i) * (3 + (i % 7)), life: 0.6 });
+    run.dead = 0.7;
+  }
+
+  function win() {
+    const s = run.s, lv = run.level;
+    run.over = true; GD.audio.stop(); GD.audio.sfx('win');
+    const counted = !run.practice && !run.editor && !run.startX;
+    if (counted) GD.store.record(lv, 100, s.coins, s.time);
+    const lines = [`Attempts: ${run.attempt} · Time: ${s.time.toFixed(2)}s · Coins: ${s.coins.length}`];
+    if (run.practice) lines.push('Practice clear. Now beat it for real!');
+    else if (counted && lv.official) lines.push(lv.platformer ? `+${lv.stars} ☾ moons` : `+${lv.stars} ★ stars`);
+    const got = GD.store.newAchievements();
+    if (got.length) lines.push('Achievement: ' + got.join(', '));
+    GD.ui.overlay('Level Complete!', lines, [['Play again', () => { run.checkpoints = []; run.attempt = 0; restart(); }], ['Exit', exit]]);
+    if (counted && GD.store.token && lv.onlineId) GD.store.api('score', { level: lv.onlineId, time: s.time }).catch(() => {});
+    if (run.editor && !run.practice && !run.startX) run.onVerified?.();
+  }
+
+  function frame(now) {
+    if (!run) return;
+    raf = requestAnimationFrame(frame);
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if (!run.paused && !run.over) {
+      acc += dt;
+      while (acc >= GD.DT && !run.over) {
+        acc -= GD.DT;
+        if (run.dead > 0) { run.dead -= GD.DT; if (run.dead <= 0) restart(); continue; }
+        const s = run.s, coins = s.coins.length, wasGround = s.ground;
+        GD.step(run.c, s, input);
+        if (wasGround && !s.ground && input.jump) GD.store.data.jumps++;
+        if (s.coins.length > coins) GD.audio.sfx('coin');
+        if (run.tick++ % 8 === 0) run.trace.push([s.x, s.y]);
+        if (s.dead) die(); else if (s.won) win();
+      }
+      for (const p of run.particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy -= 14 * dt; p.life -= dt; }
+      run.particles = run.particles.filter(p => p.life > 0);
+    }
+    draw(now / 1000);
+  }
+
+  function draw(time) {
+    const { s, level, c } = run, d = GD.store.data;
+    const W = canvas.width, H = canvas.height, u = Math.min(H / 13, W / 18);
+    const groundY = H - u * 2;
+    run.camX = Math.max(-3, s.x - (W / u) * 0.3);
+    const wantY = Math.max(0, s.y - (groundY / u) * 0.65);
+    run.camY += (wantY - run.camY) * 0.1;
+    const sx = x => (x - run.camX) * u, sy = y => groundY - (y - run.camY) * u;
+    const hue = (level.color + (s.x > c.end / 2 ? 40 : 0)) % 360, beat = GD.audio.beat();
+    GD.background(g, W, H, hue, run.camX, beat);
+
+    g.fillStyle = `hsl(${hue},70%,12%)`; g.fillRect(0, sy(0), W, H);
+    g.fillStyle = `hsl(${hue},100%,${70 + beat * 25}%)`; g.fillRect(0, sy(0), W, u * 0.08);
+    if (!['cube', 'robot'].includes(s.mode)) { g.fillRect(0, sy(GD.CEIL), W, u * 0.08); g.fillStyle = `hsl(${hue},70%,12%)`; g.fillRect(0, 0, W, Math.max(0, sy(GD.CEIL))); }
+
+    for (let i = 0; i < level.objects.length; i++) {
+      const o = level.objects[i], px = sx(o.x);
+      if (px < -u * 2 || px > W + u) continue;
+      if (o.t === 'coin' && s.coins.includes(i)) continue;
+      GD.drawObject(g, o, px, sy(o.y + 1), u, time, hue);
+    }
+    if (d.settings.hitboxes || run.practice) {
+      g.strokeStyle = '#ff0'; g.lineWidth = 1;
+      for (const o of level.objects) { const b = GD.hitbox(o); if (b && d.settings.hitboxes) g.strokeRect(sx(b[0]), sy(b[3]), (b[2] - b[0]) * u, (b[3] - b[1]) * u); }
+      for (const cp of run.checkpoints) GD.drawObject(g, { t: 'deco' }, sx(cp.x), sy(cp.y + 1), u, time, 120);
+    }
+    // Death markers show where you keep failing.
+    g.fillStyle = 'rgba(255,60,60,.6)';
+    if (run.practice) for (const [x, y] of run.deaths) g.fillRect(sx(x), sy(y + 0.5), u * 0.2, u * 0.2);
+
+    const size = GD.size(s);
+    const ghost = d.settings.ghost && run.ghost?.[Math.floor(run.tick / 8)];
+    if (ghost && !level.platformer) { g.globalAlpha = 0.25; GD.drawPlayer(g, sx(ghost[0] + size / 2), sy(ghost[1] + size / 2), size * u, 'cube', 0, 1, d.icon); g.globalAlpha = 1; }
+
+    g.strokeStyle = d.icon.secondary; g.lineWidth = u * (s.mode === 'wave' ? 0.2 : 0.1); g.globalAlpha = 0.6;
+    g.beginPath(); run.trace.slice(-18).forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](sx(x + size / 2), sy(y + size / 2)));
+    g.stroke(); g.globalAlpha = 1;
+    if (run.dead <= 0) GD.drawPlayer(g, sx(s.x + size / 2), sy(s.y + size / 2), size * u, s.mode,
+      s.mode === 'wave' ? Math.atan2(-s.vy, s.vx || 1) * (level.platformer ? s.face : 1) : s.angle, s.grav, d.icon, s.face);
+    g.fillStyle = d.icon.primary;
+    for (const p of run.particles) g.fillRect(sx(p.x), sy(p.y), u * 0.16, u * 0.16);
+
+    const pct = GD.progress(c, s);
+    g.fillStyle = 'rgba(0,0,0,.4)'; g.fillRect(W * 0.3, u * 0.3, W * 0.4, u * 0.25);
+    g.fillStyle = d.icon.primary; g.fillRect(W * 0.3, u * 0.3, W * 0.4 * (pct / 100), u * 0.25);
+    g.fillStyle = '#fff'; g.textAlign = 'left'; g.font = `bold ${u * 0.4}px sans-serif`;
+    g.fillText(pct + '%', W * 0.71, u * 0.55);
+    g.fillText(`${run.practice ? 'PRACTICE · ' : ''}Attempt ${run.attempt}`, u * 0.4, u * 0.6);
+  }
+
+  function stop() {
+    cancelAnimationFrame(raf); run = null; GD.audio.stop();
+    input.jump = input.left = input.right = false;
+    document.body.classList.remove('playing', 'platformer');
+  }
+  function exit() {
+    const back = run.onExit;
+    GD.store.newAchievements(); GD.store.save();
+    stop(); GD.ui.hideOverlay(); back?.();
+  }
+
+  GD.game = { start, stop, pause: () => run && togglePause(), checkpoint: () => run?.practice && checkpoint(),
+    onVerified(fn) { if (run) run.onVerified = fn; } };
+})();

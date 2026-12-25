@@ -1,0 +1,9 @@
+{
+  "name": "geodasher",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "node server/server.js",
+    "test": "node tests/solve.test.js && node tests/server.test.js"
+  }
+}
