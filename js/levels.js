@@ -62,38 +62,38 @@
   const levels = [
     builder().spikes(1).spikes(1).spikes(2).step(4).coin().spikes(1).spikes(2).stairs(3).spikes(1).coin().spikes(2)
       .step(5).spikes(1).spikes(2).coin().spikes(1).step(3).spikes(2)
-      .done(meta('neon-start', 'Neon Start', 'Easy', 2, 210, 124, 3)),
+      .done(meta('neon-start', 'First Spark', 'Easy', 2, 210, 124, 3)),
     builder().spikes(1).pad().spikes(2).coin(2).pad('pink').orb().step(4).spikes(2).orb('pink').coin()
       .portal('mode_ship').pillars(6).coin(5).portal('mode_cube').gap(8).spikes(2).pad().spikes(3)
-      .done(meta('pad-party', 'Pad Party', 'Normal', 3, 320, 132, 11)),
+      .done(meta('pad-party', 'Spring Riot', 'Normal', 3, 320, 132, 11)),
     builder().spikes(2).orb().portal('mode_ball').gap(4).teeth(6).coin(4).portal('mode_cube').gap(10).stairs(3)
       .portal('mode_ufo').pillars(6, [2, 3, 4, 3], 5, 10).coin(4).portal('mode_cube').gap(10).spikes(3).orb().coin()
-      .spikes(2).done(meta('gravity-garden', 'Gravity Garden', 'Hard', 5, 130, 140, 23)),
+      .spikes(2).done(meta('gravity-garden', 'Upside Grove', 'Hard', 5, 130, 140, 23)),
     builder().portal('speed_2').spikes(3, 9).portal('mode_wave').gap(4).pillars(8, [2, 4, 3, 5], 4, 9).coin(5)
       .portal('mode_robot').gap(10).spikes(2, 9).step(3, 9).coin().portal('mode_spider').gap(4).teeth(6, 10).coin(4)
       .portal('mode_swing').gap(4).saws(5, 11).portal('mode_cube').gap(10).portal('speed_1').spikes(3).orb('red')
-      .done(meta('pulse-overdrive', 'Pulse Overdrive', 'Harder', 7, 20, 152, 41)),
+      .done(meta('pulse-overdrive', 'Heartbeat Rush', 'Harder', 7, 20, 152, 41)),
     builder().portal('speed_2').spikes(3, 8).pad('red').orb().portal('mode_ship').pillars(8, [1, 5, 2, 4], 4, 10).coin(5)
       .portal('size_mini').portal('mode_wave').gap(4).pillars(8, [3, 4, 2, 4], 4, 8).coin(5).portal('size_normal')
       .portal('mode_ball').gap(4).teeth(8, 9).coin(4).portal('mode_cube').portal('grav_down').gap(10)
       .portal('speed_3').spikes(2, 10).spikes(3, 10).pad().spikes(3, 10)
-      .done(meta('void-circuit', 'Void Circuit', 'Insane', 9, 265, 165, 57)),
+      .done(meta('void-circuit', 'Hollow Engine', 'Insane', 9, 265, 165, 57)),
   ];
 
   levels.push(
     builder().spikes(1).triple(1).step(4).chain(2).coin().hops(3).triple(2).bounce(3).coin(3).stairs(3).chain(3, 'pink').coin().triple(1)
-      .done(meta('triple-threat', 'Triple Threat', 'Normal', 4, 45, 136, 63)),
+      .done(meta('triple-threat', 'Three Fangs', 'Normal', 4, 45, 136, 63)),
     builder().chain(3).portal('mode_ball').gap(4).teeth(8, 8).coin(4).portal('mode_cube').gap(10).flip(16).coin().bounce(4).portal('mode_ufo')
       .pillars(8, [2, 4, 3, 5], 4, 10).coin(5).portal('mode_cube').gap(10).hops(4).triple(2)
-      .done(meta('orbital', 'Orbital', 'Hard', 6, 300, 144, 77)),
+      .done(meta('orbital', 'Ringleader', 'Hard', 6, 300, 144, 77)),
     builder().portal('speed_2').triple(2, 10).portal('mode_ship').pillars(10, [2, 5, 3, 1, 4], 4, 9).coin(5).portal('mode_wave').gap(4)
       .pillars(10, [3, 1, 4, 2], 4, 8).coin(4).portal('mode_cube').gap(10).portal('speed_1').chain(4).coin().hops(5).portal('speed_2').triple(3, 10)
-      .done(meta('wave-temple', 'Wave Temple', 'Harder', 8, 180, 158, 91)),
+      .done(meta('wave-temple', 'Zigzag Shrine', 'Harder', 8, 180, 158, 91)),
     builder().portal('speed_3').triple(2, 11).portal('mode_spider').gap(4).teeth(10, 9).coin(4).portal('mode_wave').portal('size_mini').gap(4)
       .pillars(10, [3, 4, 2, 4], 3, 8).coin(4).portal('size_normal').portal('mode_swing').gap(4).saws(8, 10).portal('mode_ship')
       .portal('size_mini').pillars(8, [2, 4, 3, 5], 4, 10).coin(5).portal('size_normal').portal('mode_cube').portal('grav_down').gap(12)
       .portal('speed_2').triple(2, 11).bounce(3)
-      .done(meta('demon-gate', 'Demon Gate', 'Demon', 10, 355, 174, 13)),
+      .done(meta('demon-gate', 'Inferno Keep', 'Demon', 10, 355, 174, 13)),
   );
   levels.sort((a, b) => a.stars - b.stars);
 
@@ -105,12 +105,12 @@
     return Object.assign(meta(id, name, moons > 4 ? 'Hard' : 'Normal', moons, color, 110, seed), { platformer: true, objects });
   }
   levels.push(
-    platform('moon-steps', 'Moon Steps', 3, 180, 71, add => {
+    platform('moon-steps', 'Lunar Ladder', 3, 180, 71, add => {
       for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) add('block', 8 + i * 6 + j, i);
       add('coin', 15, 3); add('coin', 27, 6); add('spike', 36, 0); add('spike', 37, 0);
       add('pad_yellow', 42, 0); add('coin', 44, 3); add('end', 52, 0);
     }),
-    platform('crater-run', 'Crater Run', 5, 50, 83, add => {
+    platform('crater-run', 'Comet Alley', 5, 50, 83, add => {
       [10, 18, 19, 28, 29, 40].forEach(x => add('spike', x, 0));
       for (let j = 0; j < 3; j++) { add('block', 33 + j, 1); add('block', 46 + j, 2); }
       add('coin', 14, 2); add('coin', 34, 3); add('orb_yellow', 43, 2); add('coin', 47, 4);
@@ -138,7 +138,7 @@
       .filter(o => o && GD.TYPES.includes(o.t) && Number.isFinite(o.x) && Number.isFinite(o.y))
       .map(o => ({ t: o.t, x: num(o.x, 0, 5000, 0), y: num(o.y, 0, 30, 0) }));
     return {
-      name: String(raw.name || 'Untitled').slice(0, 30), author: String(raw.author || 'Guest').slice(0, 20),
+      name: String(raw.name || 'Untitled').slice(0, 30), version: Math.round(num(raw.version, 1, 999, 1)), author: String(raw.author || 'Guest').slice(0, 20),
       color: num(raw.color, 0, 360, 200), bpm: num(raw.bpm, 80, 200, 128), seed: num(raw.seed, 0, 9999, 1),
       song: Math.round(num(raw.song, 0, 99999999, 0)), speed: Math.round(num(raw.speed, 0, 3, 1)), mode: GD.MODES.includes(raw.mode) ? raw.mode : 'cube',
       platformer: !!raw.platformer, objects,

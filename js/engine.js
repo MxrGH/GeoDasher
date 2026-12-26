@@ -100,7 +100,8 @@
     const m = s.mode, gd = s.grav, k = s.mini ? 1.25 : 1;
     if (s.dash) s.vy = 0;
     else if (m === 'cube') {
-      if (jump && s.ground) { s.vy = 20 * gd * (s.mini ? 0.82 : 1); s.ground = false; s.buffer = false; }
+      if (press) s.late = s.coyote > 0;
+      if (jump && (s.ground || (s.late && s.coyote > 0))) { s.coyote = 0; s.late = false; s.vy = 20 * gd * (s.mini ? 0.82 : 1); s.ground = false; s.buffer = false; }
       s.vy -= G * gd * DT;
     } else if (m === 'ship') {
       const push = (jump ? 40 : -34) * gd * k;
@@ -133,6 +134,8 @@
     const prevY = s.y;
     s.x = Math.max(0, s.x + s.vx * DT);
     s.y += s.vy * DT;
+    if (s.ground && s.vy <= 0 && s.grav > 0 || s.ground && s.vy >= 0 && s.grav < 0) s.coyote = 0.05;
+    else s.coyote = Math.max(0, (s.coyote || 0) - DT);
     s.ground = false;
 
     // Arena bounds

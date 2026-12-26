@@ -100,14 +100,22 @@
     const s = run.s, lv = run.level;
     run.over = true; GD.audio.stop(); GD.audio.sfx('win');
     const counted = !run.practice && !run.editor && !run.startX;
+    const t0 = GD.store.totals();
     if (counted) GD.store.record(lv, 100, s.coins, s.time);
     const lines = [`Attempts: ${run.attempt} · Time: ${s.time.toFixed(2)}s · Coins: ${s.coins.length}`];
     if (run.practice) lines.push('Practice clear. Now beat it for real!');
-    else if (counted && lv.official) lines.push(lv.platformer ? `+${lv.stars} ☾ moons` : `+${lv.stars} ★ stars`);
+    else if (counted) {
+      const t1 = GD.store.totals(), daily = String(lv.id).startsWith('daily-');
+      const stars = t1.stars - t0.stars, moons = t1.moons - t0.moons;
+      if (stars > 0) lines.push(`+${stars} stars (total ${t1.stars})`);
+      else if (moons > 0) lines.push(`+${moons} moons (total ${t1.moons})`);
+      else if (!lv.official && !lv.stars && !daily) lines.push('N/A rating: 0 stars');
+      else lines.push('Already rewarded');
+    }
     const got = GD.store.newAchievements();
     if (got.length) lines.push('Achievement: ' + got.join(', '));
-    GD.ui.overlay('Level Complete!', lines, [['Play again', () => { run.checkpoints = []; run.attempt = 0; restart(); }], ['Exit', exit]]);
-    if (counted && GD.store.token && lv.onlineId) GD.store.api('score', { level: lv.onlineId, time: s.time }).catch(() => {});
+    GD.ui.overlay('LEVEL COMPLETE', [GD.ui.badge(lv.difficulty || 'N/A', 96), ...lines], [['Play again', () => { run.checkpoints = []; run.attempt = 0; restart(); }], ['Exit', exit]]);
+    if (counted && GD.store.token && lv.onlineId) GD.store.api(`levels/${lv.onlineId}/score`, { time: s.time }).catch(() => {});
     if (run.editor && !run.practice && !run.startX) run.onVerified?.();
   }
 
@@ -120,11 +128,16 @@
       while (acc >= GD.DT && !run.over) {
         acc -= GD.DT;
         if (run.dead > 0) { run.dead -= GD.DT; if (run.dead <= 0) restart(); continue; }
-        const s = run.s, coins = s.coins.length, wasGround = s.ground;
+        const s = run.s, coins = s.coins.length, wasGround = s.ground, used = s.used.length, mode = s.mode;
+        run.prev = { x: s.x, y: s.y };
         GD.step(run.c, s, input);
         if (wasGround && !s.ground && input.jump) GD.store.data.jumps++;
         if (!wasGround && s.ground && s.mode === 'cube')
           for (let i = 0; i < 5; i++) run.particles.push({ x: s.x + 0.2 * i, y: s.y + (s.grav > 0 ? 0 : 0.9), vx: i - 3, vy: 2 * s.grav, life: 0.25 });
+        if (s.used.length > used) {
+          const t = run.level.objects[s.used[s.used.length - 1]]?.t || '';
+          if (t.startsWith('orb_')) GD.audio.sfx('orb'); else if (s.mode !== mode || t.startsWith('speed_') || t.startsWith('grav_')) GD.audio.sfx('portal');
+        }
         if (s.coins.length > coins) GD.audio.sfx('coin');
         if (run.tick++ % 8 === 0) run.trace.push([s.x, s.y]);
         if (s.dead) die(); else if (s.won) win();
@@ -136,12 +149,16 @@
   }
 
   function draw(time) {
-    const { s, level, c } = run, d = GD.store.data;
+    const real = run.s, d = GD.store.data, { level, c } = run;
+    const k = Math.min(1, acc / GD.DT), p = run.prev;
+    const s = p && !run.paused && !run.over && run.dead <= 0 && Math.abs(real.y - p.y) < 0.5 ? Object.assign({}, real, { x: p.x + (real.x - p.x) * k, y: p.y + (real.y - p.y) * k }) : real;
     const W = canvas.width, H = canvas.height, u = Math.min(H / 13, W / 18);
     const groundY = H - u * 2;
     run.camX = Math.max(-3, s.x - (W / u) * 0.3);
     const wantY = Math.max(0, s.y - (groundY / u) * 0.65);
-    run.camY += (wantY - run.camY) * 0.1;
+    run.camY += (wantY - run.camY) * 0.09;
+    g.save();
+    if (run.dead > 0.45) g.translate((Math.random() - 0.5) * u * 0.25, (Math.random() - 0.5) * u * 0.25);
     const sx = x => (x - run.camX) * u, sy = y => groundY - (y - run.camY) * u;
     const hue = (level.color + (s.x > c.end / 2 ? 40 : 0)) % 360, beat = GD.audio.beat();
     GD.background(g, W, H, hue, run.camX, beat);
@@ -153,7 +170,7 @@
       const o = level.objects[i], px = sx(o.x);
       if (px < -u * 2 || px > W + u) continue;
       if (o.t === 'coin' && s.coins.includes(i)) continue;
-      GD.drawObject(g, o, px, sy(o.y + 1), u, time, hue, run.near(o));
+      GD.drawCached(g, o, px, sy(o.y + 1), u, time, hue, run.near(o));
     }
     if (d.settings.hitboxes || run.practice) {
       g.strokeStyle = '#ff0'; g.lineWidth = 1;
@@ -176,6 +193,7 @@
     g.fillStyle = d.icon.primary;
     for (const p of run.particles) g.fillRect(sx(p.x), sy(p.y), u * 0.16, u * 0.16);
 
+    g.restore();
     const pct = GD.progress(c, s);
     g.fillStyle = 'rgba(0,0,0,.4)'; g.fillRect(W * 0.3, u * 0.3, W * 0.4, u * 0.25);
     g.fillStyle = d.icon.primary; g.fillRect(W * 0.3, u * 0.3, W * 0.4 * (pct / 100), u * 0.25);

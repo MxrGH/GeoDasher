@@ -103,23 +103,6 @@
   }
   Object.assign(GD, { drawFace, FACE_COUNT: FACES.length });
 
-  function drawPlayer(g, x, y, s, mode, angle, grav, icon, face) {
-    g.save(); g.translate(x, y); g.scale(face || 1, grav);
-    const h = s / 2, a = icon.primary, b = icon.secondary;
-    g.lineWidth = Math.max(1.5, s * 0.08);
-    const face_ = () => GD.drawFace(g, icon.face, h, b);
-    const box = () => { g.fillStyle = '#000'; g.fillRect(-h, -h, s, s); g.fillStyle = a; g.fillRect(-h * 0.86, -h * 0.86, s * 0.86, s * 0.86); g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(-h * 0.86, -h * 0.86, s * 0.86, s * 0.14); g.strokeStyle = b; g.strokeRect(-h * 0.66, -h * 0.66, s * 0.66, s * 0.66); face_(); };
-    if (mode === 'cube') { g.rotate((angle * Math.PI) / 180); box(); }
-    else if (mode === 'ball') { g.rotate(x / h); circle(g, 0, 0, h, a, '#000'); face_(); }
-    else if (mode === 'ship') { g.save(); g.scale(0.55, 0.55); g.translate(0, -h * 0.6); box(); g.restore(); poly(g, [[-h * 1.2, 0], [h * 1.3, h * 0.2], [h * 0.5, h * 0.8], [-h, h * 0.8]], b, '#000'); }
-    else if (mode === 'ufo') { circle(g, 0, -h * 0.2, h * 0.65, b, '#000'); g.beginPath(); g.ellipse(0, h * 0.35, h * 1.2, h * 0.5, 0, 0, 7); g.fillStyle = a; g.fill(); g.stroke(); }
-    else if (mode === 'wave') { g.rotate(angle); poly(g, [[-h, -h * 0.8], [h, 0], [-h, h * 0.8], [-h * 0.4, 0]], a, '#fff'); }
-    else if (mode === 'robot') { g.scale(1, 0.75); g.translate(0, -h * 0.3); box(); g.fillStyle = b; g.fillRect(-h * 0.8, h, h * 0.45, h * 0.7); g.fillRect(h * 0.35, h, h * 0.45, h * 0.7); }
-    else if (mode === 'spider') { g.strokeStyle = b; for (const d of [-1, -0.4, 0.4, 1]) { g.beginPath(); g.moveTo(0, 0); g.lineTo(d * h, h * 0.2); g.lineTo(d * h * 1.3, h); g.stroke(); } circle(g, 0, -h * 0.1, h * 0.7, a, '#000'); face_(); }
-    else { circle(g, 0, 0, h * 0.7, a, '#000'); poly(g, [[-h * 1.4, -h * 0.5], [-h * 0.6, 0], [-h * 1.4, h * 0.5]], b); }
-    g.restore();
-  }
-
   // A sky with a slow sun, two mountain ridges and drifting diamonds, all pulsing with the music.
   function background(g, W, H, hue, camX, beat) {
     const grad = g.createLinearGradient(0, 0, 0, H);
@@ -164,5 +147,18 @@
     g.fillStyle = '#fff'; g.fillRect(0, top - u * 0.05, W, u * 0.1); g.restore();
   }
 
-  Object.assign(GD, { drawObject, drawPlayer, background, ground });
+    const cache = new Map();
+  const STATIC = /^(block|slab|spike|spikeD|pad_)/;
+  function drawCached(g, o, px, py, u, time, hue, n = {}) {
+    if (!STATIC.test(o.t) || o.t.startsWith('pad_')) return drawObject(g, o, px, py, u, time, hue, n);
+    const key = [o.t, Math.round(u), Math.round(hue), +!!n.u, +!!n.d, +!!n.l, +!!n.r].join();
+    let c = cache.get(key);
+    if (!c) {
+      if (cache.size > 400) cache.clear();
+      c = document.createElement('canvas'); c.width = c.height = Math.ceil(u * 2);
+      drawObject(c.getContext('2d'), o, u / 2, u / 2, u, 0, hue, n); cache.set(key, c);
+    }
+    g.drawImage(c, px - u / 2, py - u / 2);
+  }
+  Object.assign(GD, { drawObject, drawCached, background, ground });
 })();

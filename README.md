@@ -18,7 +18,7 @@ A neon rhythm platformer in the browser, inspired by Geometry Dash. All code, le
 
 ## Features
 - Modes: cube, ship, ball, UFO, wave, robot, spider, swing. Orbs, pads, gravity, size and speed portals
-- 9 levels (stars), 2 platformer levels (moons), 20 icons and 16 colors, 3 secret coins each, and a daily level
+- 9 levels (stars), 2 platformer levels (moons), 320 skins, news, creator profiles, daily rewards, 3 secret coins each, and a daily level
 - Practice mode, ghost of your best run, death markers
 - Editor with undo, play-from-here, level codes and publishing
 - Device profiles, online accounts, cloud save, online levels, likes, leaderboards

@@ -5,6 +5,7 @@ const GD = globalThis.GD;
 
 const RESERVED = ['mxr', 'mxrmc', 'mxrgh']; // only the holder of OWNER_KEY can register these
 const DIFFICULTIES = ['Auto', 'Easy', 'Normal', 'Hard', 'Harder', 'Insane', 'Demon'];
+const MEDIA = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'video/mp4', 'video/webm'];
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type, Authorization',
   'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS' };
 
@@ -41,6 +42,47 @@ async function route(req, env, url) {
     try { body = JSON.parse(text || '{}') || {}; } catch { throw new Fail(400, 'Bad JSON'); }
   }
   const [head, id, sub] = parts;
+  const starsOf = async uid => (await one('SELECT save FROM users WHERE id = ?', uid))?.save;
+
+  if (head === 'users' && method === 'GET') {
+    if (!id) {
+      const q = '%' + (url.searchParams.get('q') || '').slice(0, 16).replace(/[%_]/g, '') + '%';
+      return { users: await all(`SELECT u.name, u.owner, COUNT(l.id) AS levels, COALESCE(SUM(l.stars > 0), 0) AS awarded
+        FROM users u LEFT JOIN levels l ON l.user = u.id WHERE u.name LIKE ? GROUP BY u.id ORDER BY awarded DESC, levels DESC, u.id LIMIT 60`, q) };
+    }
+    const u = await one('SELECT id, name, owner FROM users WHERE lower = ?', id.toLowerCase());
+    if (!u) throw new Fail(404, 'User not found');
+    let stats = null;
+    try { stats = JSON.parse(await starsOf(u.id))?.stats || null; } catch { /* no cloud save */ }
+    const levels = await all('SELECT id, name, stars, difficulty, platformer FROM levels WHERE user = ? ORDER BY id DESC LIMIT 30', u.id);
+    return { name: u.name, owner: u.owner, stats, levels };
+  }
+
+  if (head === 'news') {
+    if (!id && method === 'GET') return { news: await all('SELECT id, title, body, type, created FROM news WHERE ready = 1 ORDER BY id DESC LIMIT 20') };
+    if (!id && method === 'POST') {
+      owner();
+      const title = String(body.title || '').trim().slice(0, 80), text = String(body.body || '').trim().slice(0, 2000);
+      const type = body.type ? String(body.type) : null;
+      if (!title) throw new Fail(400, 'News needs a title');
+      if (type && !MEDIA.includes(type)) throw new Fail(400, 'Use PNG, JPG, GIF, WEBP, MP4 or WEBM');
+      const r = await run('INSERT INTO news (title, body, type, created, ready) VALUES (?, ?, ?, ?, ?)', title, text, type, Date.now(), type ? 0 : 1);
+      return { id: r.meta.last_row_id };
+    }
+    if (sub === 'chunk' && method === 'POST') {
+      owner();
+      const seq = Number(body.seq);
+      if (!Number.isInteger(seq) || seq < 0 || seq >= 40 || typeof body.data !== 'string' || !/^[A-Za-z0-9+/=]+$/.test(body.data)) throw new Fail(400, 'Bad upload');
+      await run('INSERT OR REPLACE INTO media (news, seq, data) VALUES (?, ?, ?)', +id, seq, body.data);
+      if (body.last) await run('UPDATE news SET ready = 1 WHERE id = ?', +id);
+      return { ok: true };
+    }
+    if (!sub && method === 'DELETE') {
+      owner();
+      await run('DELETE FROM media WHERE news = ?', +id); await run('DELETE FROM news WHERE id = ?', +id);
+      return { ok: true };
+    }
+  }
 
   if (method === 'POST' && (head === 'register' || head === 'login')) {
     const { name, password, ownerKey } = body;
@@ -73,10 +115,12 @@ async function route(req, env, url) {
   if (head === 'levels' && !id) {
     if (method === 'GET') {
       const q = '%' + (url.searchParams.get('q') || '').slice(0, 30).replace(/[%_]/g, '') + '%';
-      const rated = url.searchParams.get('rated') ? 'AND l.stars > 0' : '';
-      const levels = await all(`SELECT l.id, l.name, l.platformer, l.song, l.stars, l.difficulty, l.downloads, u.name AS author, u.owner AS authorOwner,
+      const tab = url.searchParams.get('tab');
+      const rated = url.searchParams.get('rated') || tab === 'awarded' ? 'AND l.stars > 0' : '';
+      const order = tab === 'awarded' ? 'l.rated_at DESC, l.id DESC' : tab === 'popular' ? 'likes DESC, l.downloads DESC' : 'l.id DESC';
+      const levels = await all(`SELECT l.id, l.name, l.platformer, l.song, l.stars, l.difficulty, l.downloads, l.version, u.name AS author, u.owner AS authorOwner,
         (SELECT COUNT(*) FROM likes k WHERE k.level = l.id) AS likes, (SELECT COUNT(*) FROM comments c WHERE c.level = l.id) AS comments
-        FROM levels l JOIN users u ON u.id = l.user WHERE (l.name LIKE ? OR u.name LIKE ?) ${rated} ORDER BY l.id DESC LIMIT 60`, q, q);
+        FROM levels l JOIN users u ON u.id = l.user WHERE (l.name LIKE ? OR u.name LIKE ?) ${rated} ORDER BY ${order} LIMIT 60`, q, q);
       return { levels };
     }
     if (method === 'POST') {
@@ -84,6 +128,15 @@ async function route(req, env, url) {
       let level;
       try { level = GD.sanitize(body.level); } catch { throw new Fail(400, 'Invalid level'); }
       level.author = user.name;
+      const old = Number(body.update) ? await one('SELECT * FROM levels WHERE id = ? AND user = ?', Number(body.update), user.id) : null;
+      if (old) {
+        // A changed level is a new version: it loses its rating and old times until reviewed again.
+        level.version = old.version + 1;
+        await run('UPDATE levels SET name = ?, platformer = ?, song = ?, data = ?, version = ?, stars = 0, difficulty = NULL, rated_at = NULL WHERE id = ?',
+          level.name, level.platformer ? 1 : 0, level.song, JSON.stringify(level), level.version, old.id);
+        await run('DELETE FROM scores WHERE level = ?', old.id);
+        return { id: old.id, version: level.version };
+      }
       if ((await one('SELECT COUNT(*) AS n FROM levels WHERE user = ?', user.id)).n >= 50) throw new Fail(400, 'Level limit reached');
       const r = await run('INSERT INTO levels (user, name, platformer, song, data) VALUES (?, ?, ?, ?, ?)', user.id, level.name, level.platformer ? 1 : 0, level.song, JSON.stringify(level));
       return { id: r.meta.last_row_id };
@@ -131,7 +184,7 @@ async function route(req, env, url) {
       const stars = Number(body.stars);
       if (!Number.isInteger(stars) || stars < 0 || stars > 10) throw new Fail(400, 'Stars must be 0-10');
       const difficulty = stars && DIFFICULTIES.includes(body.difficulty) ? body.difficulty : null;
-      await run('UPDATE levels SET stars = ?, difficulty = ? WHERE id = ?', stars, difficulty, level.id);
+      await run('UPDATE levels SET stars = ?, difficulty = ?, rated_at = ? WHERE id = ?', stars, difficulty, stars ? Date.now() : null, level.id);
       return { ok: true };
     }
   }
@@ -147,12 +200,22 @@ async function route(req, env, url) {
   throw new Fail(404, 'Not found');
 }
 
+async function serveMedia(db, id) {
+  const item = await db.prepare('SELECT type FROM news WHERE id = ? AND ready = 1').bind(id).first();
+  if (!item?.type || !MEDIA.includes(item.type)) return new Response('Not found', { status: 404, headers: CORS });
+  const { results } = await db.prepare('SELECT data FROM media WHERE news = ? ORDER BY seq').bind(id).all();
+  const parts = results.map(r => Uint8Array.from(atob(r.data), c => c.charCodeAt(0)));
+  return new Response(new Blob(parts, { type: item.type }), { headers: { 'Content-Type': item.type, 'X-Content-Type-Options': 'nosniff', ...CORS } });
+}
+
 export async function handle(req, env) {
   const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json', ...CORS } });
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
   try {
     const url = new URL(req.url);
     if (!url.pathname.startsWith('/api/')) return json({ error: 'Not found' }, 404);
+    const media = url.pathname.match(/^\/api\/news\/(\d+)\/media$/);
+    if (media && req.method === 'GET') return await serveMedia(env.DB, +media[1]);
     return json(await route(req, env, url));
   } catch (e) {
     if (e instanceof Fail) return json({ error: e.message }, e.status);

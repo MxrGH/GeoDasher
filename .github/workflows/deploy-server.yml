@@ -28,6 +28,9 @@ jobs:
           if [ -z "$ID" ]; then npx -y wrangler@4 d1 create geodasher; ID=$(find_id); fi
           sed -i "s/DATABASE_ID/$ID/" wrangler.toml
           npx -y wrangler@4 d1 execute geodasher --remote --file schema.sql -y
+          for col in 'version INTEGER NOT NULL DEFAULT 1' 'rated_at INTEGER'; do
+            npx -y wrangler@4 d1 execute geodasher --remote -y --command "ALTER TABLE levels ADD COLUMN $col" || true
+          done
       - name: Deploy
         working-directory: cloud
         run: |

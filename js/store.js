@@ -4,17 +4,15 @@
   const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
   const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage unavailable */ } };
 
-  const fresh = () => ({ progress: {}, orbs: 0, attempts: 0, jumps: 0, myLevels: [], owned: ['c0', 'c1', 'f0', 'f3'],
-    icon: { primary: '#4dff88', secondary: '#3bc8ff', face: 0 }, achievements: [], settings: { volume: 0.5, hitboxes: false, ghost: true }, server: '' });
-  const clean = l => Object.assign(GD.sanitize(l), { id: String(l.id), verified: !!l.verified });
+  const fresh = () => ({ progress: {}, orbs: 0, attempts: 0, jumps: 0, myLevels: [], owned: ['c0', 'c1', ...['cube', 'ship', 'ball', 'ufo', 'wave', 'robot', 'spider', 'swing'].flatMap(m => [`s:${m}:0`, `s:${m}:1`])],
+    icon: { primary: '#4dff88', secondary: '#3bc8ff', face: 0 }, achievements: [], settings: { volume: 0.5, sfx: 0.7, hitboxes: false, ghost: true }, skins: {}, reward: { day: '', streak: 0 }, pops: 0, newsSeen: 0, server: '' });
+  const clean = l => Object.assign(GD.sanitize(l), { id: String(l.id), verified: !!l.verified, onlineId: Number(l.onlineId) || undefined });
 
   const COLORS = ['#4dff88', '#3bc8ff', '#ff6bd6', '#ffd93b', '#ff4d4d', '#b06bff', '#ff7a3b', '#ffffff', '#222233',
     '#00e5c0', '#c6ff3b', '#2f6bff', '#ff2e88', '#8b5a2b', '#9aa0b5', '#ffc9a3'];
-  const SHOP = [
-    ...COLORS.map((c, i) => ({ id: 'c' + i, kind: 'color', value: c, cost: i < 2 ? 0 : 60 * i, need: i === 7 || i === 8 ? { stars: 12 } : i > 13 ? { coins: 9 } : null })),
-    ...Array.from({ length: 20 }, (_, i) => ({ id: 'f' + i, kind: 'face', value: i, cost: i < 4 && i !== 1 && i !== 2 ? 0 : 80 + i * 25,
-      need: i === 2 ? { moons: 3 } : i > 17 ? { stars: 30 } : i > 14 ? { stars: 15 } : null })),
-  ];
+  const SHOP = COLORS.map((c, i) => ({ id: 'c' + i, kind: 'color', value: c, cost: i < 2 ? 0 : 60 * i, need: i === 7 || i === 8 ? { stars: 12 } : i > 13 ? { coins: 9 } : null }));
+  // Skin n of a mode: the first two are free, later ones cost orbs and the last rows need stars.
+  const skin = (mode, n) => ({ id: `s:${mode}:${n}`, kind: 'skin', mode, value: n, cost: n < 2 ? 0 : 40 + n * 10, need: n >= 35 ? { stars: 30 } : n >= 30 ? { stars: 12 } : null });
 
   const store = {
     user: read('gd.session', null),
@@ -25,6 +23,7 @@
       this.data = Object.assign(fresh(), d);
       this.data.owned = [...new Set([...fresh().owned, ...this.data.owned])];
       this.data.settings = Object.assign(fresh().settings, d.settings);
+      this.data.icon.skins = this.data.skins;
     },
     save() { write('gd.save.' + (this.user || 'guest'), this.data); },
     async hash(password, salt) {
@@ -82,6 +81,16 @@
     },
 
     shop: SHOP,
+    skin,
+    today: () => new Date().toISOString().slice(0, 10),
+    get rewardReady() { return this.data.reward.day !== this.today(); },
+    claimReward() {
+      if (!this.rewardReady) return 0;
+      const r = this.data.reward, yesterday = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+      r.streak = r.day === yesterday ? r.streak + 1 : 1; r.day = this.today();
+      const orbs = 100 + 25 * Math.min(6, r.streak - 1);
+      this.data.orbs += orbs; this.save(); return orbs;
+    },
     get isOwner() { return !!this.token?.owner; },
     owns(item) { return this.isOwner || this.data.owned.includes(item.id); },
     unlocked(item) {
@@ -104,6 +113,18 @@
       ['tries', 'Never Give Up', 'Make 100 attempts', (s, d) => d.attempts >= 100],
       ['jumps', 'Bunny', 'Jump 1000 times', (s, d) => d.jumps >= 1000],
       ['maker', 'Architect', 'Save a level in the editor', (s, d) => d.myLevels.length > 0],
+      ['maker5', 'City Planner', 'Save 5 levels', (s, d) => d.myLevels.length >= 5],
+      ['stars50', 'Galaxy Brain', 'Earn 50 stars', s => s.stars >= 50],
+      ['moon8', 'Lunar Legend', 'Earn 8 moons', s => s.moons >= 8],
+      ['coins30', 'Vault Keeper', 'Collect 30 secret coins', s => s.coins >= 30],
+      ['tries1000', 'Unbreakable', 'Make 1000 attempts', (s, d) => d.attempts >= 1000],
+      ['jumps10k', 'Kangaroo', 'Jump 10000 times', (s, d) => d.jumps >= 10000],
+      ['demon', 'Keep Breaker', 'Beat Inferno Keep', (s, d) => d.progress['demon-gate']?.best === 100],
+      ['streak3', 'Regular', 'Claim daily rewards 3 days in a row', (s, d) => d.reward.streak >= 3],
+      ['streak7', 'Devoted', 'Claim daily rewards 7 days in a row', (s, d) => d.reward.streak >= 7],
+      ['pop50', 'Bubble Wrap', 'Pop 50 menu icons', (s, d) => d.pops >= 50],
+      ['rich', 'Orb Hoarder', 'Hold 1000 orbs', (s, d) => d.orbs >= 1000],
+      ['style', 'Fashionista', 'Own 30 items', (s, d) => d.owned.length >= 30],
     ],
     newAchievements() {
       const s = this.totals();
@@ -134,13 +155,13 @@
       write('gd.token', { token: r.token, name: r.name, owner: r.owner, server: this.serverURL });
     },
     onlineLogout() { write('gd.token', null); },
-    cloudSave() { return this.api('save', { save: this.data }); },
+    cloudSave() { this.data.stats = this.totals(); return this.api('save', { save: this.data }); },
     async cloudLoad() {
       const { save } = await this.api('save');
       if (!save) throw new Error('No cloud save yet');
       const d = Object.assign(fresh(), save, { server: this.data.server });
       d.myLevels = (Array.isArray(d.myLevels) ? d.myLevels : []).map(clean);
-      this.data = d; this.save();
+      d.icon.skins = d.skins; this.data = d; this.save();
     },
   };
   store.load();

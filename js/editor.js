@@ -54,6 +54,7 @@
     }
   });
   canvas.addEventListener('pointermove', e => {
+    if (ed) ed.hover = cell(e);
     if (!ed || !ed.drag) return;
     if (ed.drag.pan) {
       const k = canvas.width / canvas.clientWidth / unit();
@@ -91,6 +92,13 @@
     g.fillStyle = '#fff'; g.fillRect(0, sy(0), W, 3); g.fillStyle = 'rgba(255,255,255,.4)'; g.fillRect(0, sy(GD.CEIL), W, 2);
     g.strokeStyle = '#4dff88'; g.strokeRect(sx(0), sy(1), u, u);
     for (const o of L.objects) if (sx(o.x) > -u * 2 && sx(o.x) < W + u) GD.drawObject(g, o, sx(o.x), sy(o.y + 1), u, now / 1000, L.color);
+    const h = ed.hover;
+    if (h && ed.tool !== 'pan') {
+      g.globalAlpha = 0.45; if (ed.tool !== 'erase') GD.drawObject(g, { t: ed.tool }, sx(h.x), sy(h.y + 1), u, now / 1000, L.color); g.globalAlpha = 1;
+      g.strokeStyle = ed.tool === 'erase' ? '#ff5470' : '#8dfb3f'; g.lineWidth = 3; g.strokeRect(sx(h.x), sy(h.y + 1), u, u);
+    }
+    g.fillStyle = '#fff'; g.font = `${canvas.height * 0.022}px Russo, sans-serif`;
+    g.fillText(`${L.name} · ${L.objects.length} objects · x ${h ? h.x : 0}  y ${h ? h.y : 0}`, 14, canvas.height * 0.15);
   }
 
   function save() {
@@ -117,7 +125,7 @@
       if (type === 'checkbox') input.checked = L[key]; else input.value = L[key];
       input.onchange = () => {
         L[key] = type === 'checkbox' ? input.checked : type === 'number' || key === 'speed' ? +input.value : input.value;
-        Object.assign(L, GD.sanitize(L), { id: L.id }); L.verified = false;
+        Object.assign(L, GD.sanitize(L), { id: L.id, onlineId: L.onlineId }); L.verified = false;
       };
       return el('label', {}, label, input);
     };
@@ -133,7 +141,7 @@
     ui().overlay('Level code', ['Copy this to share, or paste a code and press Load.', box], [
       ['Copy', () => navigator.clipboard?.writeText(box.value).then(() => ui().toast('Copied'), () => box.select())],
       ['Load', () => {
-        try { const next = GD.sanitize(JSON.parse(box.value)); snapshot(); Object.assign(ed.level, next, { verified: false }); ui().hideOverlay(); }
+        try { const next = GD.sanitize(JSON.parse(box.value)); snapshot(); Object.assign(ed.level, next, { verified: false, onlineId: ed.level.onlineId }); ui().hideOverlay(); }
         catch { ui().toast('That is not a valid level code'); }
       }],
       ['Close', ui().hideOverlay],
@@ -143,8 +151,9 @@
   async function publish() {
     if (!ed.level.verified) return ui().toast('Beat it from the start first (▶ Test) to verify');
     try {
-      await GD.store.api('levels', { level: ed.level });
-      ui().toast('Published!');
+      const r = await GD.store.api('levels', { level: ed.level, update: ed.level.onlineId });
+      ed.level.onlineId = r.id; ed.level.version = r.version || 1; save();
+      ui().toast(r.version > 1 ? `Updated to version ${r.version}` : 'Published!');
     } catch (e) { ui().toast(e.message); }
   }
 
@@ -156,16 +165,22 @@
       btn('Undo', () => history(ed.undo, ed.redo)), btn('Redo', () => history(ed.redo, ed.undo)),
       btn('−', () => { ed.zoom = Math.max(0.4, ed.zoom * 0.8); }), btn('+', () => { ed.zoom = Math.min(2.5, ed.zoom * 1.25); }),
       btn('Settings', settings), btn('Share', share), btn('Publish', publish));
-    pal.replaceChildren(...['pan', 'erase', ...GD.TYPES].map(t => {
-      const c = el('canvas', { width: 40, height: 40 }), cg = c.getContext('2d');
-      const tall = /^(mode|speed|grav|size)_/.test(t);
-      if (t === 'pan' || t === 'erase') { cg.fillStyle = '#fff'; cg.font = '26px sans-serif'; cg.textAlign = 'center'; cg.fillText(t === 'pan' ? '✥' : '✖', 20, 29); }
-      else if (tall) GD.drawObject(cg, { t }, 14, 24, 12, 0, 200);
-      else GD.drawObject(cg, { t }, 6, 6, 28, 0, 200);
-      const b = el('button', { title: t.replace('_', ' '), className: t === ed.tool ? 'on' : '' }, c);
-      b.onclick = () => { ed.tool = t; [...pal.children].forEach(x => x.classList.toggle('on', x === b)); };
-      return b;
-    }));
+    const CATS = [['Build', /^(block|slab|deco|end|coin)$/], ['Hazards', /^(spike|spikeD|saw)$/], ['Orbs & Pads', /^(orb|pad)_/], ['Portals', /^(mode|grav|size|speed)_/]];
+    const cats = document.getElementById('cats');
+    const fill = index => {
+      [...cats.children].forEach((c, i) => c.classList.toggle('on', i === index));
+      pal.replaceChildren(...['pan', 'erase', ...GD.TYPES.filter(t => CATS[index][1].test(t))].map(t => {
+        const c = el('canvas', { width: 40, height: 40 }), cg = c.getContext('2d');
+        if (t === 'pan' || t === 'erase') { cg.fillStyle = '#fff'; cg.font = '26px sans-serif'; cg.textAlign = 'center'; cg.fillText(t === 'pan' ? '✥' : '✖', 20, 29); }
+        else if (/^(mode|speed|grav|size)_/.test(t)) GD.drawObject(cg, { t }, 14, 24, 12, 0, 200);
+        else GD.drawObject(cg, { t }, 6, 6, 28, 0, 200);
+        const b = el('button', { title: t.replace('_', ' '), className: t === ed.tool ? 'on' : '' }, c);
+        b.onclick = () => { GD.audio.sfx('click'); ed.tool = t; [...pal.children].forEach(x => x.classList.toggle('on', x === b)); };
+        return b;
+      }));
+    };
+    cats.replaceChildren(...CATS.map(([name], i) => btn(name, () => fill(i))));
+    fill(0);
   }
 
   GD.editor = { open, close };
