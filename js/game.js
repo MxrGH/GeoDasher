@@ -34,8 +34,9 @@
   function start(level, opts = {}) {
     stop();
     const c = GD.compile(level);
+    const before = GD.store.data.progress[level.id]?.best || 0;
     run = { level, c, practice: !!opts.practice, onExit: opts.onExit, startX: opts.startX || 0, editor: !!opts.editor,
-      attempt: 0, checkpoints: [], deaths: [], ghost: null, bestX: 0, paused: false, over: false, camX: 0, camY: 0, particles: [] };
+      shownBest: before, flash: 0, attempt: 0, checkpoints: [], deaths: [], ghost: null, bestX: 0, paused: false, over: false, camX: 0, camY: 0, particles: [] };
     document.body.classList.add('playing');
     document.body.classList.toggle('platformer', !!level.platformer);
     const solid = new Set(level.objects.filter(o => o.t === 'block').map(o => o.x + ',' + o.y));
@@ -86,6 +87,9 @@
       if (run.practice) { const p = GD.store.data.progress[run.level.id]; if (p) p.practice = Math.max(p.practice, pct); GD.store.save(); }
       else GD.store.record(run.level, pct, [], 0);
     }
+    const best = GD.store.data.progress[run.level.id]?.best;
+    if (!run.practice && !run.editor && pct > (run.shownBest ?? best ?? 0)) run.flash = 1.2;
+    run.shownBest = Math.max(pct, run.shownBest ?? 0, best ?? 0); run.lastPct = pct;
     run.deaths.push([s.x, s.y]); if (run.deaths.length > 200) run.deaths.shift();
     if (s.x > run.bestX && !run.practice) { run.bestX = s.x; run.ghost = run.trace; }
     for (let i = 0; i < 26; i++) run.particles.push({ x: s.x + 0.45, y: s.y + 0.45, vx: Math.cos(i) * (3 + (i % 5)), vy: Math.sin(i) * (3 + (i % 7)), life: 0.6 });
@@ -119,6 +123,8 @@
         const s = run.s, coins = s.coins.length, wasGround = s.ground;
         GD.step(run.c, s, input);
         if (wasGround && !s.ground && input.jump) GD.store.data.jumps++;
+        if (!wasGround && s.ground && s.mode === 'cube')
+          for (let i = 0; i < 5; i++) run.particles.push({ x: s.x + 0.2 * i, y: s.y + (s.grav > 0 ? 0 : 0.9), vx: i - 3, vy: 2 * s.grav, life: 0.25 });
         if (s.coins.length > coins) GD.audio.sfx('coin');
         if (run.tick++ % 8 === 0) run.trace.push([s.x, s.y]);
         if (s.dead) die(); else if (s.won) win();
@@ -175,6 +181,12 @@
     g.fillStyle = d.icon.primary; g.fillRect(W * 0.3, u * 0.3, W * 0.4 * (pct / 100), u * 0.25);
     g.fillStyle = '#fff'; g.textAlign = 'left'; g.font = `${u * 0.4}px Russo, sans-serif`;
     g.fillText(pct + '%', W * 0.71, u * 0.55);
+    if (run.flash > 0) {
+      run.flash -= 1 / 60;
+      g.textAlign = 'center'; g.lineWidth = u * 0.18; g.strokeStyle = '#000'; g.font = `${u * 1.1}px Russo, sans-serif`;
+      g.strokeText(`NEW BEST ${run.lastPct}%`, W / 2, H * 0.35); g.fillText(`NEW BEST ${run.lastPct}%`, W / 2, H * 0.35); g.textAlign = 'left';
+      g.font = `${u * 0.4}px Russo, sans-serif`;
+    }
     g.fillText(`${run.practice ? 'PRACTICE · ' : ''}Attempt ${run.attempt}`, u * 0.4, u * 0.6);
   }
 

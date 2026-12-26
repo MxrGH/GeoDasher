@@ -78,16 +78,36 @@
     g.restore();
   }
 
+  // Original icon designs. Coordinates are in units of half the icon size.
+  const R = (x, y, w, h) => ['r', x, y, w, h], P = (...p) => ['p', p], C = (x, y, r, dark) => ['c', x, y, r, dark];
+  const eyes = y => [R(-.45, y, .28, .28), R(.17, y, .28, .28)];
+  const FACES = [
+    [...eyes(-.35), R(-.45, .2, .9, .18)], [R(-.55, -.35, 1.1, .3)], [C(0, -.05, .4), C(.1, -.05, .15, 1)],
+    [...eyes(-.3), P(-.45, .15, .45, .15, 0, .55)], [P(-.55, -.45, -.1, -.2, -.45, -.05), P(.55, -.45, .1, -.2, .45, -.05), R(-.3, .25, .6, .15)],
+    [P(0, -.55, .55, 0, 0, .55, -.55, 0)], [R(-.15, -.6, .3, 1.2), R(-.6, -.15, 1.2, .3)], [C(-.28, -.15, .2), C(.28, -.15, .2), R(-.35, .25, .7, .12)],
+    [P(-.5, .5, 0, -.55, .5, .5)], [R(-.55, -.55, .45, .45), R(.1, .1, .45, .45), R(.1, -.55, .45, .45), R(-.55, .1, .45, .45)],
+    [P(.1, -.6, -.4, .1, 0, .1, -.1, .6, .4, -.1, 0, -.1)], [C(0, 0, .55), C(0, 0, .33, 1), C(0, 0, .13)],
+    [P(-.6, -.1, -.3, -.4, 0, -.1, -.3, .2), P(.6, -.1, .3, -.4, 0, -.1, .3, .2), R(-.4, .3, .8, .18)],
+    [P(-.55, .35, -.55, -.45, -.25, -.1, 0, -.5, .25, -.1, .55, -.45, .55, .35)], [...eyes(-.4), R(-.5, .15, 1, .4), C(-.2, .35, .08, 1), C(.2, .35, .08, 1)],
+    [P(-.55, -.55, .55, -.55, -.55, .55)], [R(-.55, -.45, 1.1, .2), R(-.55, -.1, 1.1, .2), R(-.55, .25, 1.1, .2)],
+    [P(0, -.6, .17, -.17, .6, 0, .17, .17, 0, .6, -.17, .17, -.6, 0, -.17, -.17)], [C(-.25, -.15, .26), C(.3, -.2, .14), P(-.4, .3, .45, .2, .2, .55)],
+    [P(-.55, -.3, -.1, -.3, -.3, .05), P(.55, -.3, .1, -.3, .3, .05), P(-.45, .25, -.2, .45, 0, .25, .2, .45, .45, .25, 0, .6)],
+  ];
+  function drawFace(g, n, h, color) {
+    for (const [kind, ...d] of FACES[n] || FACES[0]) {
+      g.fillStyle = color;
+      if (kind === 'r') g.fillRect(d[0] * h, d[1] * h, d[2] * h, d[3] * h);
+      else if (kind === 'c') circle(g, d[0] * h, d[1] * h, d[2] * h, d[3] ? '#0b0620' : color);
+      else { const pts = []; for (let i = 0; i < d[0].length; i += 2) pts.push([d[0][i] * h, d[0][i + 1] * h]); poly(g, pts, color); }
+    }
+  }
+  Object.assign(GD, { drawFace, FACE_COUNT: FACES.length });
+
   function drawPlayer(g, x, y, s, mode, angle, grav, icon, face) {
     g.save(); g.translate(x, y); g.scale(face || 1, grav);
     const h = s / 2, a = icon.primary, b = icon.secondary;
     g.lineWidth = Math.max(1.5, s * 0.08);
-    const face_ = () => {
-      g.fillStyle = b;
-      if (icon.face === 1) { g.fillRect(-h * 0.5, -h * 0.35, h, h * 0.3); }
-      else if (icon.face === 2) { circle(g, 0, -h * 0.1, h * 0.38, b); circle(g, h * 0.1, -h * 0.1, h * 0.14, '#111'); }
-      else { g.fillRect(-h * 0.45, -h * 0.35, h * 0.28, h * 0.28); g.fillRect(h * 0.17, -h * 0.35, h * 0.28, h * 0.28); g.fillRect(-h * 0.45, h * 0.2, h * 0.9, h * 0.18); }
-    };
+    const face_ = () => GD.drawFace(g, icon.face, h, b);
     const box = () => { g.fillStyle = '#000'; g.fillRect(-h, -h, s, s); g.fillStyle = a; g.fillRect(-h * 0.86, -h * 0.86, s * 0.86, s * 0.86); g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(-h * 0.86, -h * 0.86, s * 0.86, s * 0.14); g.strokeStyle = b; g.strokeRect(-h * 0.66, -h * 0.66, s * 0.66, s * 0.66); face_(); };
     if (mode === 'cube') { g.rotate((angle * Math.PI) / 180); box(); }
     else if (mode === 'ball') { g.rotate(x / h); circle(g, 0, 0, h, a, '#000'); face_(); }

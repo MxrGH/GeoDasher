@@ -113,19 +113,40 @@
   const screens = {
     home() {
       menu.hidden = false;
-      const item = (label, to, cls = '') => btn(label, () => show(to), 'slab ' + cls);
-      const hero = el('canvas', { width: 420, height: 420, className: 'hero' }), g = hero.getContext('2d');
-      g.translate(210, 210); g.rotate(-0.22); g.translate(-210, -210);
-      g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(105, 125, 230, 230);
-      GD.drawPlayer(g, 205, 205, 230, 'cube', 0, 1, S.data.icon);
+      const tile = (label, to, cls, face) => {
+        const c = el('canvas', { width: 120, height: 120 }), g = c.getContext('2d');
+        if (face === 'play') { g.fillStyle = '#fff'; g.strokeStyle = '#0b0620'; g.lineWidth = 8; g.beginPath(); g.moveTo(32, 16); g.lineTo(104, 60); g.lineTo(32, 104); g.closePath(); g.stroke(); g.fill(); }
+        else if (face === 'edit') { g.translate(60, 60); g.rotate(0.78); g.fillStyle = '#fff'; g.fillRect(-13, -46, 26, 68); g.fillStyle = '#ffd93b'; g.beginPath(); g.moveTo(-13, 24); g.lineTo(13, 24); g.lineTo(0, 50); g.fill(); }
+        else GD.drawPlayer(g, 60, 60, 88, 'cube', 0, 1, S.data.icon);
+        const b = btn('', () => show(to), 'tile ' + cls); b.append(c, el('span', {}, label)); return b;
+      };
+      const small = (label, to) => btn(label, () => show(to), 'round');
       menu.replaceChildren(stats(), el('div', { className: 'title' },
         el('h1', {}, 'GEO', el('b', {}, 'DASHER')),
-        el('div', { className: 'cols' },
-          el('nav', {}, item('PLAY', 'levels', 'play'), item('Platformer', 'moons'), item('Daily level', 'daily'), item('Online', 'online'), item('Editor', 'create')),
-          hero),
-        el('div', { className: 'row minor' }, item('Icons', 'shop'), item('Achievements', 'awards'), item('Account', 'account'), item('Settings', 'settings'))));
+        el('div', { className: 'tiles' }, tile('Icon kit', 'shop', 'side'), tile('Play', 'levels', 'main', 'play'), tile('Create', 'create', 'side', 'edit')),
+        el('div', { className: 'row' }, small('Platformer', 'moons'), small('Daily', 'daily'), small('Online', 'online'), small('Awards', 'awards'), small('Account', 'account'), small('Settings', 'settings'))));
+      menu.classList.add('scenery');
     },
-    levels() { screen('Levels', el('div', { className: 'grid' }, ...GD.levels.filter(l => !l.platformer).map(l => card(l, 'levels')))); },
+    levels() {
+      const list = GD.levels.filter(l => !l.platformer);
+      levelIndex = (levelIndex + list.length) % list.length;
+      const level = list[levelIndex], p = S.data.progress[level.id] || { best: 0, practice: 0, coins: [] };
+      const coins = level.objects.filter(o => o.t === 'coin').length;
+      const go = d => { levelIndex += d; show('levels'); };
+      const meter = (label, value, cls) => el('div', { className: 'meter ' + cls }, el('i', { style: `width:${value}%` }), el('span', {}, `${label} ${value}%`));
+      screen('Select level',
+        el('div', { className: 'carousel' }, btn('◀', () => go(-1), 'arrow'),
+          (() => {
+            const big = btn('', () => play(level, 'levels'), 'banner');
+            big.style.background = `linear-gradient(160deg, hsl(${level.color},80%,42%), hsl(${level.color},85%,20%))`;
+            big.append(el('small', {}, level.difficulty), el('strong', {}, level.name), el('small', {}, `${level.stars} ★   ${'●'.repeat(Math.min(coins, p.coins.length))}${'○'.repeat(Math.max(0, coins - p.coins.length))}`));
+            return big;
+          })(),
+          btn('▶', () => go(1), 'arrow')),
+        meter('Normal mode', p.best, 'normal'), meter('Practice mode', p.practice, 'practice'),
+        el('div', { className: 'row' }, btn('Play', () => play(level, 'levels'), 'go'), btn('Practice', () => play(level, 'levels', true))),
+        el('div', { className: 'dots' }, ...list.map((_, i) => el('i', { className: i === levelIndex ? 'on' : '', onclick: () => { levelIndex = i; show('levels'); } }))));
+    },
     moons() { screen('Platformer levels', el('p', {}, 'Move with A/D or arrows, jump with Space. Earn moons.'), el('div', { className: 'grid' }, ...GD.levels.filter(l => l.platformer).map(l => card(l, 'moons')))); },
     daily() { screen('Daily level', el('p', {}, 'A new level every day (UTC), worth 4 stars.'), el('div', { className: 'grid' }, card(GD.daily(), 'daily'))); },
     create() {
@@ -141,19 +162,22 @@
         list.length ? el('div', { className: 'grid' }, ...list) : el('p', {}, 'No levels yet. Make one!'));
     },
     shop() {
-      const d = S.data, preview = el('canvas', { width: 120, height: 120 });
-      GD.drawPlayer(preview.getContext('2d'), 60, 60, 80, 'cube', 0, 1, d.icon);
-      const row = (title, kind, key) => el('div', {}, el('h3', {}, title), el('div', { className: 'row' }, ...S.shop.filter(i => i.kind === kind).map(item => {
+      const d = S.data, preview = el('canvas', { width: 420, height: 110 }), g = preview.getContext('2d');
+      ['cube', 'ship', 'ball', 'ufo', 'wave', 'robot', 'spider'].forEach((m, i) => GD.drawPlayer(g, 34 + i * 58, 55, 40, m, 0, 1, d.icon));
+      const needText = item => (item.need ? Object.entries(item.need).map(([k, v]) => `${v} ${k}`).join() : '');
+      const cell = (item, key) => {
         const owned = S.owns(item);
-        const need = item.need ? Object.entries(item.need).map(([k, v]) => `${v} ${k}`).join() : '';
-        const b = btn(owned ? (d.icon[key] === item.value ? '✔' : ' ') : !S.unlocked(item) ? `🔒 ${need}` : `◉ ${item.cost}`, () => {
-          if (!S.buy(item)) return toast(S.unlocked(item) ? 'Not enough orbs' : `Needs ${need}`);
+        const b = btn('', () => {
+          if (!S.buy(item)) return toast(S.unlocked(item) ? 'Not enough orbs' : `Needs ${needText(item)}`);
           d.icon[key] = item.value; S.save(); show('shop');
-        }, 'swatch');
-        if (kind === 'color') b.style.background = item.value; else b.prepend(['Classic ', 'Visor ', 'Cyclops '][item.value]);
+        }, 'cell' + (d.icon[key] === item.value ? ' on' : '') + (owned ? '' : ' locked'));
+        if (item.kind === 'color') b.style.background = item.value;
+        else { const c = el('canvas', { width: 48, height: 48 }); GD.drawPlayer(c.getContext('2d'), 24, 24, 40, 'cube', 0, 1, Object.assign({}, d.icon, { face: item.value })); b.append(c); }
+        if (!owned) b.append(el('small', {}, S.unlocked(item) ? `◉${item.cost}` : needText(item)));
         return b;
-      })));
-      screen('Icon shop', el('p', {}, 'Earn orbs (◉) by setting new bests.'), preview, row('Main color', 'color', 'primary'), row('Accent color', 'color', 'secondary'), row('Face', 'face', 'face'));
+      };
+      const row = (title, kind, key) => el('div', {}, el('h3', {}, title), el('div', { className: 'row' }, ...S.shop.filter(i => i.kind === kind).map(i => cell(i, key))));
+      screen('Icon kit', el('p', {}, 'Earn orbs (◉) by setting new bests.'), preview, row('Icons', 'face', 'face'), row('Main color', 'color', 'primary'), row('Glow color', 'color', 'secondary'));
     },
     awards() {
       S.newAchievements();
@@ -202,7 +226,13 @@
       screen('Settings', opt('Volume', 'volume', 'range'), opt('Ghost of your best run', 'ghost', 'checkbox'), opt('Show hitboxes', 'hitboxes', 'checkbox'), el('label', {}, 'Server URL', server));
     },
   };
-  function show(name) { GD.game.stop(); hideOverlay(); screens[name](); }
+  let levelIndex = 0, current = 'home';
+  function show(name) { GD.game.stop(); hideOverlay(); current = name; menu.classList.remove('scenery'); screens[name](); }
+  addEventListener('keydown', e => {
+    if (menu.hidden || current !== 'levels' || !over.hidden) return;
+    const d = e.code === 'ArrowLeft' ? -1 : e.code === 'ArrowRight' ? 1 : 0;
+    if (d) { levelIndex += d; show('levels'); }
+  });
 
   GD.ui = { el, btn, songDialog, toast, overlay, hideOverlay, show, hide };
   document.getElementById('pause').onclick = () => GD.game.pause();

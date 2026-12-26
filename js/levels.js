@@ -34,6 +34,23 @@
       saws(n, gap = 9) { for (let i = 0; i < n; i++) { add('saw', 0, i % 2 ? 9 : 0); add('saw', 0, i % 2 ? 8 : 1); x += gap; } return b; },
       // Alternating floor and ceiling spikes for gravity-switching modes.
       teeth(n, gap = 9) { for (let i = 0; i < n; i++) { const up = i % 2; for (let k = 0; k < 2; k++) add(up ? 'spikeD' : 'spike', k, up ? 9 : 0); x += gap; } return b; },
+      // Three spikes in a row: the classic precision jump.
+      triple(n = 1, gap = 9) { for (let i = 0; i < n; i++) b.spikes(3, gap); return b; },
+      // Tap each ring in turn to stay above a long spike pit.
+      chain(n = 3, kind = 'yellow') {
+        for (let i = 2; i < 3 + n * 4; i++) add('spike', i);
+        for (let i = 0; i < n; i++) add('orb_' + kind, 3.4 + i * 4.1, 1.8);
+        x += 11 + n * 4; return b;
+      },
+      // Pads carry you across a pit with no input.
+      bounce(n = 3) { for (let i = 0; i < n; i++) { add('pad_yellow', i * 7); for (let k = 2; k < 4; k++) add('spike', i * 7 + k); } x += n * 7 + 8; return b; },
+      // Floating slabs over spikes.
+      hops(n = 4) { for (let i = 0; i < n * 5; i++) add('spike', i + 3); for (let i = 0; i < n; i++) for (let k = 0; k < 2; k++) add('slab', 3 + i * 5 + k, 0); x += n * 5 + 10; return b; },
+      // Blue ring flips you to the ceiling side of a corridor, a portal brings you back.
+      flip(len = 14) {
+        add('grav_up', 0, 3); for (let i = 2; i < len + 6; i++) add('block', i, 7);
+        add('spikeD', Math.floor(len / 2) + 3, 6); add('grav_down', len + 5, 4); x += len + 16; return b;
+      },
       done(meta) { x += 6; add('end', 0, 0); return Object.assign({ objects }, meta); },
     };
     return b;
@@ -62,6 +79,23 @@
       .portal('speed_3').spikes(2, 10).spikes(3, 10).pad().spikes(3, 10)
       .done(meta('void-circuit', 'Void Circuit', 'Insane', 9, 265, 165, 57)),
   ];
+
+  levels.push(
+    builder().spikes(1).triple(1).step(4).chain(2).coin().hops(3).triple(2).bounce(3).coin(3).stairs(3).chain(3, 'pink').coin().triple(1)
+      .done(meta('triple-threat', 'Triple Threat', 'Normal', 4, 45, 136, 63)),
+    builder().chain(3).portal('mode_ball').gap(4).teeth(8, 8).coin(4).portal('mode_cube').gap(10).flip(16).coin().bounce(4).portal('mode_ufo')
+      .pillars(8, [2, 4, 3, 5], 4, 10).coin(5).portal('mode_cube').gap(10).hops(4).triple(2)
+      .done(meta('orbital', 'Orbital', 'Hard', 6, 300, 144, 77)),
+    builder().portal('speed_2').triple(2, 10).portal('mode_ship').pillars(10, [2, 5, 3, 1, 4], 4, 9).coin(5).portal('mode_wave').gap(4)
+      .pillars(10, [3, 1, 4, 2], 4, 8).coin(4).portal('mode_cube').gap(10).portal('speed_1').chain(4).coin().hops(5).portal('speed_2').triple(3, 10)
+      .done(meta('wave-temple', 'Wave Temple', 'Harder', 8, 180, 158, 91)),
+    builder().portal('speed_3').triple(2, 11).portal('mode_spider').gap(4).teeth(10, 9).coin(4).portal('mode_wave').portal('size_mini').gap(4)
+      .pillars(10, [3, 4, 2, 4], 3, 8).coin(4).portal('size_normal').portal('mode_swing').gap(4).saws(8, 10).portal('mode_ship')
+      .portal('size_mini').pillars(8, [2, 4, 3, 5], 4, 10).coin(5).portal('size_normal').portal('mode_cube').portal('grav_down').gap(12)
+      .portal('speed_2').triple(2, 11).bounce(3)
+      .done(meta('demon-gate', 'Demon Gate', 'Demon', 10, 355, 174, 13)),
+  );
+  levels.sort((a, b) => a.stars - b.stars);
 
   // Platformer levels (move left/right) award moons instead of stars.
   function platform(id, name, moons, color, seed, spec) {

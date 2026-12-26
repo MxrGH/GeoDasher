@@ -4,15 +4,16 @@
   const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
   const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage unavailable */ } };
 
-  const fresh = () => ({ progress: {}, orbs: 0, attempts: 0, jumps: 0, myLevels: [], owned: ['c0', 'c1', 'f0'],
+  const fresh = () => ({ progress: {}, orbs: 0, attempts: 0, jumps: 0, myLevels: [], owned: ['c0', 'c1', 'f0', 'f3'],
     icon: { primary: '#4dff88', secondary: '#3bc8ff', face: 0 }, achievements: [], settings: { volume: 0.5, hitboxes: false, ghost: true }, server: '' });
   const clean = l => Object.assign(GD.sanitize(l), { id: String(l.id), verified: !!l.verified });
 
+  const COLORS = ['#4dff88', '#3bc8ff', '#ff6bd6', '#ffd93b', '#ff4d4d', '#b06bff', '#ff7a3b', '#ffffff', '#222233',
+    '#00e5c0', '#c6ff3b', '#2f6bff', '#ff2e88', '#8b5a2b', '#9aa0b5', '#ffc9a3'];
   const SHOP = [
-    ...['#4dff88', '#3bc8ff', '#ff6bd6', '#ffd93b', '#ff4d4d', '#b06bff', '#ff7a3b', '#ffffff', '#222233']
-      .map((c, i) => ({ id: 'c' + i, kind: 'color', value: c, cost: i < 2 ? 0 : 100 * i, need: i > 6 ? { stars: 12 } : null })),
-    { id: 'f0', kind: 'face', value: 0, cost: 0 }, { id: 'f1', kind: 'face', value: 1, cost: 250 },
-    { id: 'f2', kind: 'face', value: 2, cost: 400, need: { moons: 3 } },
+    ...COLORS.map((c, i) => ({ id: 'c' + i, kind: 'color', value: c, cost: i < 2 ? 0 : 60 * i, need: i === 7 || i === 8 ? { stars: 12 } : i > 13 ? { coins: 9 } : null })),
+    ...Array.from({ length: 20 }, (_, i) => ({ id: 'f' + i, kind: 'face', value: i, cost: i < 4 && i !== 1 && i !== 2 ? 0 : 80 + i * 25,
+      need: i === 2 ? { moons: 3 } : i > 17 ? { stars: 30 } : i > 14 ? { stars: 15 } : null })),
   ];
 
   const store = {
@@ -22,6 +23,7 @@
     load() {
       const d = read('gd.save.' + (this.user || 'guest'), {});
       this.data = Object.assign(fresh(), d);
+      this.data.owned = [...new Set([...fresh().owned, ...this.data.owned])];
       this.data.settings = Object.assign(fresh().settings, d.settings);
     },
     save() { write('gd.save.' + (this.user || 'guest'), this.data); },

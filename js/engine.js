@@ -103,7 +103,8 @@
       if (jump && s.ground) { s.vy = 20 * gd * (s.mini ? 0.82 : 1); s.ground = false; s.buffer = false; }
       s.vy -= G * gd * DT;
     } else if (m === 'ship') {
-      s.vy += (jump ? 42 : -36) * gd * k * DT;
+      const push = (jump ? 40 : -34) * gd * k;
+      s.vy += push * (s.vy * push < 0 ? 1.45 : 1) * DT;
       s.vy = Math.max(-11, Math.min(11, s.vy));
     } else if (m === 'ball') {
       if (s.buffer && s.ground) { s.grav = -gd; s.vy = -6 * gd; s.ground = false; s.buffer = false; }
@@ -165,7 +166,11 @@
         s.y = b[1] - w; if (s.vy > 0) s.vy = 0; if (s.grav < 0) s.ground = true;
       } else if (platformer && s.vx !== 0) {
         s.x = s.vx > 0 ? b[0] - w : b[2];
-      } else { s.dead = true; break; }
+      } else {
+        const inset = w * 0.22;
+        if (over([s.x + inset, s.y + inset, s.x + w - inset, s.y + w - inset], b)) { s.dead = true; break; }
+        continue;
+      }
       box = [s.x, s.y, s.x + w, s.y + w];
     }
 
@@ -203,7 +208,11 @@
     }
 
     if (!platformer && s.x >= c.end) s.won = true;
-    if (s.mode === 'cube') s.angle = s.ground ? Math.round(s.angle / 90) * 90 : s.angle + 400 * DT * s.grav;
+    // Cube spins half a turn per jump and eases flat on landing.
+    if (s.mode === 'cube') {
+      if (!s.ground) s.angle += 415 * DT * s.grav * s.face;
+      else s.angle += (Math.round(s.angle / 90) * 90 - s.angle) * Math.min(1, DT * 28);
+    }
     return s;
   }
 

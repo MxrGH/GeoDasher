@@ -63,3 +63,32 @@ a { color: #3bc8ff; }
   nav .slab { font-size: 17px; padding: 7px 20px; } nav .slab.play { font-size: 30px; padding: 9px 24px; }
   .hero { max-width: 280px; } .minor { margin-top: 14px; }
 }
+
+/* GD-style layout */
+#menu.scenery { background: linear-gradient(#0000 82%, #fff 82% 82.6%, #0000 82.6%), repeating-linear-gradient(90deg, #0000 0 6px, #ffffff1c 6px 8px, #0000 8px 92px) bottom / 100% 17.4% no-repeat,
+  linear-gradient(#1746c9, #3a1aa8 82%, #12104d 82%); animation: slide 4s linear infinite; }
+@keyframes slide { to { background-position: 0 0, -920px 100%, 0 0; } }
+.title { text-align: center; }
+.tiles { display: flex; align-items: center; justify-content: center; gap: clamp(12px, 4vw, 44px); margin: 4vh 0 3vh; }
+.tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; background: #4cc417; border-radius: 22px; border-width: 5px; }
+.tile canvas { width: 62%; height: auto; }
+.tile.side { width: min(170px, 27vw); aspect-ratio: 1; }
+.tile.main { width: min(240px, 36vw); aspect-ratio: 1; font-size: 26px; }
+.round { border-radius: 30px; background: #19a7d8; }
+.carousel { display: flex; align-items: center; gap: 12px; margin: 14px 0; }
+.arrow { font-size: 26px; padding: 18px 12px; }
+.banner { flex: 1; display: flex; flex-direction: column; gap: 10px; align-items: center; padding: 34px 12px; border-width: 4px; }
+.banner strong { font-size: clamp(24px, 6vw, 50px); font-weight: 400; }
+.meter { position: relative; height: 30px; background: #000a; border-radius: 16px; overflow: hidden; margin: 8px auto; max-width: 620px; }
+.meter i { position: absolute; inset: 0 auto 0 0; background: #4cc417; }
+.meter.practice i { background: #19a7d8; }
+.meter span { position: relative; line-height: 30px; text-shadow: 0 2px 0 #000; }
+.dots { display: flex; justify-content: center; gap: 8px; margin-top: 14px; }
+.dots i { width: 12px; height: 12px; border-radius: 50%; background: #ffffff55; cursor: pointer; }
+.dots i.on { background: #fff; }
+.cell { width: 62px; height: 62px; padding: 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 10px; }
+.cell canvas { width: 36px; height: 36px; }
+.cell.locked canvas { opacity: .5; }
+.cell.on { border-color: #fff; outline: 3px solid #7dff5a; }
+.panel.wide canvas { max-width: 100%; }
+@media (max-height: 700px) { .tiles { margin: 14px 0; } .tile.main { width: min(200px, 34vw); } .tile.side { width: min(140px, 25vw); } .banner { padding: 20px 12px; } }
