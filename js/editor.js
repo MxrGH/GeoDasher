@@ -9,7 +9,7 @@
 
   function open(level) {
     close();
-    ed = { level: level ? JSON.parse(JSON.stringify(level)) : blank(), tool: 'block', camX: -2, camY: -2, zoom: 1, undo: [], redo: [], drag: null };
+    ed = { level: level ? JSON.parse(JSON.stringify(level)) : blank(), tool: 'block', camX: -2, camY: -3.6, zoom: 1, undo: [], redo: [], drag: null };
     document.body.classList.add('editing');
     buildBar();
     raf = requestAnimationFrame(draw);
