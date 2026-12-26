@@ -4,7 +4,7 @@ import '../js/levels.js';
 const GD = globalThis.GD;
 
 const RESERVED = ['mxr', 'mxrmc', 'mxrgh']; // only the holder of OWNER_KEY can register these
-const DIFFICULTIES = ['Auto', 'Easy', 'Normal', 'Hard', 'Harder', 'Insane', 'Demon'];
+const DIFFICULTIES = ['Auto', 'Easy', 'Normal', 'Hard', 'Harder', 'Insane', 'Easy Demon', 'Medium Demon', 'Demon', 'Insane Demon', 'Extreme Demon'];
 const MEDIA = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'video/mp4', 'video/webm'];
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type, Authorization',
   'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS' };
@@ -117,10 +117,20 @@ async function route(req, env, url) {
       const q = '%' + (url.searchParams.get('q') || '').slice(0, 30).replace(/[%_]/g, '') + '%';
       const tab = url.searchParams.get('tab');
       const rated = url.searchParams.get('rated') || tab === 'awarded' ? 'AND l.stars > 0' : '';
-      const order = tab === 'awarded' ? 'l.rated_at DESC, l.id DESC' : tab === 'popular' ? 'likes DESC, l.downloads DESC' : 'l.id DESC';
+      const order = tab === 'awarded' ? 'l.rated_at DESC, l.id DESC' : tab === 'popular' ? 'likes DESC, l.downloads DESC' : tab === 'downloads' ? 'l.downloads DESC, l.id DESC'
+        : tab === 'trending' ? `(SELECT COUNT(*) FROM likes k WHERE k.level = l.id) * 1000000 + l.id DESC` : 'l.id DESC';
+      const where = [], args = [q, q];
+      const diff = url.searchParams.get('diff');
+      if (diff === 'N/A') where.push('l.stars = 0');
+      else if (diff === 'Demon') where.push("l.difficulty LIKE '%Demon'");
+      else if (DIFFICULTIES.includes(diff)) { where.push('l.difficulty = ?'); args.push(diff); }
+      const band = { Tiny: [0, 100], Short: [100, 250], Medium: [250, 500], Long: [500, 1000], XL: [1000, 1e6] }[url.searchParams.get('length')];
+      if (band) where.push(`l.len >= ${band[0]} AND l.len < ${band[1]}`);
+      if (url.searchParams.get('by')) { where.push('u.lower = ?'); args.push(url.searchParams.get('by').toLowerCase()); }
+      const extra = where.map(w => ' AND ' + w).join('');
       const levels = await all(`SELECT l.id, l.name, l.platformer, l.song, l.stars, l.difficulty, l.downloads, l.version, u.name AS author, u.owner AS authorOwner,
         (SELECT COUNT(*) FROM likes k WHERE k.level = l.id) AS likes, (SELECT COUNT(*) FROM comments c WHERE c.level = l.id) AS comments
-        FROM levels l JOIN users u ON u.id = l.user WHERE (l.name LIKE ? OR u.name LIKE ?) ${rated} ORDER BY ${order} LIMIT 60`, q, q);
+        FROM levels l JOIN users u ON u.id = l.user WHERE (l.name LIKE ? OR u.name LIKE ?) ${rated}${extra} ORDER BY ${order} LIMIT 60`, ...args);
       return { levels };
     }
     if (method === 'POST') {
@@ -132,13 +142,13 @@ async function route(req, env, url) {
       if (old) {
         // A changed level is a new version: it loses its rating and old times until reviewed again.
         level.version = old.version + 1;
-        await run('UPDATE levels SET name = ?, platformer = ?, song = ?, data = ?, version = ?, stars = 0, difficulty = NULL, rated_at = NULL WHERE id = ?',
-          level.name, level.platformer ? 1 : 0, level.song, JSON.stringify(level), level.version, old.id);
+        await run('UPDATE levels SET name = ?, platformer = ?, song = ?, data = ?, len = ?, version = ?, stars = 0, difficulty = NULL, rated_at = NULL WHERE id = ?',
+          level.name, level.platformer ? 1 : 0, level.song, JSON.stringify(level), lengthOf(level), level.version, old.id);
         await run('DELETE FROM scores WHERE level = ?', old.id);
         return { id: old.id, version: level.version };
       }
       if ((await one('SELECT COUNT(*) AS n FROM levels WHERE user = ?', user.id)).n >= 50) throw new Fail(400, 'Level limit reached');
-      const r = await run('INSERT INTO levels (user, name, platformer, song, data) VALUES (?, ?, ?, ?, ?)', user.id, level.name, level.platformer ? 1 : 0, level.song, JSON.stringify(level));
+      const r = await run('INSERT INTO levels (user, name, platformer, song, data, len) VALUES (?, ?, ?, ?, ?, ?)', user.id, level.name, level.platformer ? 1 : 0, level.song, JSON.stringify(level), lengthOf(level));
       return { id: r.meta.last_row_id };
     }
   }
@@ -199,6 +209,8 @@ async function route(req, env, url) {
   }
   throw new Fail(404, 'Not found');
 }
+
+const lengthOf = level => Math.round(level.objects.reduce((m, o) => Math.max(m, o.x), 0));
 
 async function serveMedia(db, id) {
   const item = await db.prepare('SELECT type FROM news WHERE id = ? AND ready = 1').bind(id).first();

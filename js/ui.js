@@ -1,8 +1,9 @@
 (function () {
   const GD = window.GD, S = GD.store;
   const menu = document.getElementById('menu'), over = document.getElementById('overlay');
-  const VERSION = '2.0.0';
+  const VERSION = '2.1.0';
   const CHANGELOG = [
+    ['2.1.0', 'New menu artwork, creator hub, search with filters, rebuilt editor, five demon faces.'],
     ['2.0.0', 'New look, loading screen, 320 skins, difficulty faces, new music and sounds, news, creator profiles, Recent and Awarded tabs, daily rewards, level updates.'],
     ['1.2.0', 'Geometry Dash style layout, four trick levels, kinder corner collisions.'],
     ['1.1.0', 'Windows exe, online server, owner tools, comments, Newgrounds songs.'],
@@ -39,6 +40,14 @@
   }
   const hideOverlay = () => { over.hidden = true; over.replaceChildren(); };
 
+  // Square icon button used by the menus.
+  function square(label, name, to, cls = '', size = 96) {
+    const b = btn('', typeof to === 'function' ? to : () => show(to), 'sq ' + cls);
+    b.append(GD.glyph(name, size), ...(label ? [el('span', {}, label)] : [])); b.title = label || name;
+    return b;
+  }
+  const corners = () => ['tl', 'tr', 'bl', 'br'].map(c => el('i', { className: 'corner ' + c }));
+
   // ---------- popping icons on the main menu ----------
   function popper() {
     const layer = el('div', { className: 'poplayer' });
@@ -73,7 +82,7 @@
   function screen(title, ...content) {
     GD.editor.close();
     menu.hidden = false;
-    menu.replaceChildren(stats(), el('div', { className: 'panel wide' },
+    menu.replaceChildren(...corners(), stats(), el('div', { className: 'panel wide' },
       el('div', { className: 'head' }, btn('◀ Back', () => show('home'), 'red'), el('h2', {}, title), el('span', {})), ...content));
   }
   const hide = () => { menu.hidden = true; hideOverlay(); };
@@ -170,25 +179,30 @@
   }
 
   // ---------- screens ----------
-  let levelIndex = 0, current = 'home', shopMode = 'cube', onlineTab = 'recent';
+  let levelIndex = 0, current = 'home', shopMode = 'cube', filters = { tab: 'recent', q: '' };
+  const paint = color => { menu.style.backgroundColor = color; };
   const screens = {
     home() {
       menu.hidden = false;
-      const big = (label, to, cls, art) => { const b = btn('', () => show(to), 'tile ' + cls); b.append(art, el('span', {}, label)); return b; };
-      const playArt = canvas(120, 120, g => { g.strokeStyle = '#0b0620'; g.lineWidth = 9; g.lineJoin = 'round'; g.fillStyle = '#fff'; g.beginPath(); g.moveTo(30, 14); g.lineTo(106, 60); g.lineTo(30, 106); g.closePath(); g.stroke(); g.fill(); });
-      const editArt = canvas(120, 120, g => { g.translate(60, 60); g.rotate(0.78); g.strokeStyle = '#0b0620'; g.lineWidth = 7; g.lineJoin = 'round';
-        const shape = (pts, c) => { g.beginPath(); pts.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x, y)); g.closePath(); g.stroke(); g.fillStyle = c; g.fill(); };
-        shape([[-15, -48], [15, -48], [15, -30], [-15, -30]], '#ff6bd6'); shape([[-15, -30], [15, -30], [15, 24], [-15, 24]], '#ffd93b'); shape([[-15, 24], [15, 24], [0, 52]], '#ffe7bf'); });
-      const dock = (label, to, cls, mark, dot) => { const b = btn('', () => show(to), 'dock ' + cls); b.append(el('i', {}, mark), el('span', {}, label)); if (dot) b.append(el('em', {}, '!')); return b; };
+      const round = (name, label, to) => square('', name, to, 'round', 60);
+      const chest = square('Daily', 'chest', 'rewards', 'daily' + (S.rewardReady ? ' ready' : ''), 72);
       menu.replaceChildren(popper(), stats(), el('div', { className: 'title' },
         el('h1', { className: 'logo' }, el('span', {}, 'GEO'), el('b', {}, 'DASHER')),
-        el('div', { className: 'tiles' }, big('Icon Kit', 'shop', 'side', icon('cube', 120)), big('Play', 'levels', 'main', playArt), big('Create', 'create', 'side', editArt)),
-        el('div', { className: 'dockbar' },
-          dock('Rewards', 'rewards', 'gold', '🎁', S.rewardReady), dock('News', 'news', 'pink', '📰', false), dock('Online', 'online', 'blue', '🌐'),
-          dock('Moon Zone', 'moons', 'violet', '☾'), dock('Daily Run', 'daily', 'orange', '📅'), dock('Faces', 'faces', 'go', '☺'),
-          dock('Trophies', 'awards', 'gold', '🏆'), dock('Profile', 'account', 'blue', '👤'), dock('Options', 'settings', 'violet', '⚙')),
-        btn(`v${VERSION} · what's new`, () => show('versions'), 'ghost')));
+        el('div', { className: 'tiles' }, square('', 'kit', 'shop', 'side'), square('', 'play', 'levels', 'main', 160), square('', 'tools', 'creator', 'side'))),
+        chest,
+        el('div', { className: 'ground' }, el('div', { className: 'runner' }, icon('cube', 54)),
+          el('div', { className: 'dockbar' }, round('cup', 'Trophies', 'awards'), round('gear', 'Options', 'settings'), round('bars', 'Profile', 'account'), round('paper', 'News', 'news'),
+            round('moon', 'Moon Zone', 'moons'), round('clock', 'Daily Run', 'daily'), round('star', 'Faces', 'faces')),
+          btn(`v${VERSION} · what's new`, () => show('versions'), 'ghost')));
       menu.classList.add('scenery');
+      paint('#7a2ee6');
+    },
+    creator() {
+      screen('Creator Menu', el('div', { className: 'hub' },
+        square('Levels', 'folder', 'create', 'go', 110), square('My Online', 'server', () => { filters = { tab: 'recent', by: S.token?.name || '', q: '' }; S.token ? show('results') : (toast('Log in to your online account first'), show('account')); }, 'go', 110),
+        square('Editor', 'tools', () => { hide(); GD.editor.open(); }, 'go', 110), square('Awarded', 'star', () => { filters = { tab: 'awarded', q: '' }; show('results'); }, 'go', 110),
+        square('Creators', 'person', () => { filters = { tab: 'users', q: '' }; show('results'); }, 'go', 110), square('Search', 'search', 'online', 'go', 110)));
+      paint('#b9a300');
     },
     levels() {
       const list = GD.levels.filter(l => !l.platformer);
@@ -196,15 +210,16 @@
       const level = list[levelIndex], p = S.data.progress[level.id] || { best: 0, practice: 0, coins: [] };
       const coins = level.objects.filter(o => o.t === 'coin').length;
       const go = d => { levelIndex += d; show('levels'); };
-      const meter = (label, value, cls) => el('div', { className: 'meter ' + cls }, el('i', { style: `width:${value}%` }), el('span', {}, `${label} ${value}%`));
+      const meter = (label, value, cls) => el('div', {}, el('h3', {}, label), el('div', { className: 'meter ' + cls }, el('i', { style: `width:${value}%` }), el('span', {}, `${value}%`)));
       const banner = btn('', () => play(level, 'levels'), 'banner');
-      banner.style.background = `linear-gradient(180deg, hsl(${level.color},85%,55%), hsl(${level.color},80%,30%))`;
-      banner.append(badge(level.difficulty, 110), el('div', {}, el('strong', {}, level.name), el('small', {}, `${level.difficulty} · ${level.stars} ★`),
-        el('small', { className: 'coins' }, '●'.repeat(Math.min(coins, p.coins.length)) + '○'.repeat(Math.max(0, coins - p.coins.length)))));
-      screen('Select Level', el('div', { className: 'carousel' }, btn('◀', () => go(-1), 'arrow'), banner, btn('▶', () => go(1), 'arrow')),
-        meter('Normal', p.best, ''), meter('Practice', p.practice, 'practice'),
-        el('div', { className: 'row' }, btn('Play', () => play(level, 'levels'), 'go big'), btn('Practice', () => play(level, 'levels', true), 'blue big')),
-        el('div', { className: 'dots' }, ...list.map((_, i) => el('i', { className: i === levelIndex ? 'on' : '', onclick: () => { levelIndex = i; show('levels'); } }))));
+      banner.append(badge(level.difficulty, 92), el('strong', {}, level.name),
+        el('div', { className: 'reward' }, el('span', { className: 'star' }, `${level.stars} ★`), el('span', { className: 'coins' }, '●'.repeat(Math.min(coins, p.coins.length)) + '○'.repeat(Math.max(0, coins - p.coins.length)))));
+      menu.hidden = false;
+      menu.replaceChildren(...corners(), btn('◀', () => show('home'), 'back'), btn('‹', () => go(-1), 'side-arrow left'), btn('›', () => go(1), 'side-arrow right'),
+        el('div', { className: 'stage' }, banner, meter('Normal Mode', p.best, ''), meter('Practice Mode', p.practice, 'practice'),
+          el('div', { className: 'row' }, btn('Practice', () => play(level, 'levels', true), 'blue')),
+          el('div', { className: 'dots' }, ...list.map((_, i) => el('i', { className: i === levelIndex ? 'on' : '', onclick: () => { levelIndex = i; show('levels'); } })))));
+      paint(`hsl(${level.color},85%,36%)`);
     },
     moons() { screen('Moon Zone', el('p', {}, 'Platformer levels: A/D or arrows to move, Space to jump.'), el('div', { className: 'grid' }, ...GD.levels.filter(l => l.platformer).map(l => card(l, 'moons')))); },
     daily() { screen('Daily Run', el('p', {}, 'A fresh level every day (UTC), worth 4 stars.'), el('div', { className: 'grid' }, card(Object.assign(GD.daily(), { difficulty: 'Normal' }), 'daily'))); },
@@ -266,7 +281,7 @@
       const tabs = el('div', { className: 'tabs' }, ...GD.MODES.map(m => { const b = btn('', () => { shopMode = m; show('shop'); }, m === shopMode ? 'on' : ''); b.append(icon(m, 44), el('small', {}, m)); return b; }));
       const skins = Array.from({ length: GD.SKINS_PER_MODE }, (_, n) => cell(S.skin(shopMode, n), (d.skins[shopMode] || 0) === n, () => { d.skins[shopMode] = n; }, icon(shopMode, 48, n)));
       const colors = (title, key) => el('div', {}, el('h3', {}, title), el('div', { className: 'row' }, ...S.shop.map(i => cell(i, d.icon[key] === i.value, () => { d.icon[key] = i.value; }))));
-      screen('Icon Kit', icon(shopMode, 120), el('p', {}, `${GD.SKINS_PER_MODE * GD.MODES.length} skins. Earn orbs from new bests and daily rewards.`), tabs,
+      paint('#4a4f5c'); screen('Icon Kit', icon(shopMode, 120), el('p', {}, `${GD.SKINS_PER_MODE * GD.MODES.length} skins. Earn orbs from new bests and daily rewards.`), tabs,
         el('div', { className: 'row skins' }, ...skins), colors('Main color', 'primary'), colors('Trim color', 'secondary'));
     },
     awards() {
@@ -298,21 +313,37 @@
       screen('Profile', icon('cube', 110), tally, el('div', { className: 'grid' }, local, online));
     },
     online() {
-      const list = el('div', { className: 'list' }, el('p', {}, 'Loading…')), search = el('input', { placeholder: onlineTab === 'users' ? 'Search creators' : 'Search levels or creators' });
-      const load = () => attempt(async () => {
-        const q = encodeURIComponent(search.value);
-        if (onlineTab === 'users') {
-          const { users } = await S.api('users?q=' + q);
+      const box = el('input', { placeholder: 'Enter a level name or creator', value: filters.q || '' });
+      const go = tab => { filters = { tab, q: box.value, diff: filters.diff, length: filters.length }; show('results'); };
+      box.onkeydown = e => { if (e.key === 'Enter') go('recent'); };
+      const quick = (label, name, tab) => { const b = btn('', () => go(tab), 'go quick'); b.append(GD.glyph(name, 34), el('span', {}, label)); return b; };
+      const faces = ['N/A', 'Auto', 'Easy', 'Normal', 'Hard', 'Harder', 'Insane', 'Demon'];
+      const pick = (key, value) => { filters[key] = filters[key] === value ? '' : value; filters.q = box.value; show('online'); };
+      screen('Search', el('div', { className: 'row searchbar' }, box, square('', 'search', () => go('recent'), 'go mini', 34), square('', 'person', () => { filters = { tab: 'users', q: box.value }; show('results'); }, 'blue mini', 34)),
+        el('h3', {}, 'Quick Search'),
+        el('div', { className: 'quickgrid' }, quick('Downloads', 'down', 'downloads'), quick('Most Liked', 'heart', 'popular'), quick('Trending', 'fire', 'trending'), quick('Recent', 'clock', 'recent'), quick('Awarded', 'star', 'awarded'), quick('Creators', 'person', 'users')),
+        el('h3', {}, 'Filters'),
+        el('div', { className: 'strip' }, ...faces.map(d => { const b = btn('', () => pick('diff', d), 'filter' + (filters.diff === d ? ' on' : '')); b.append(badge(d, 46), el('small', {}, d)); return b; })),
+        el('div', { className: 'strip' }, ...['Tiny', 'Short', 'Medium', 'Long', 'XL'].map(n => btn(n, () => pick('length', n), 'filter text' + (filters.length === n ? ' on' : '')))));
+      paint('#1146c8');
+    },
+    results() {
+      const { tab, q = '', diff, length, by } = filters;
+      const list = el('div', { className: 'list' }, el('p', {}, 'Loading…'));
+      const titles = { downloads: 'Most Downloaded', popular: 'Most Liked', trending: 'Trending', recent: 'Recent', awarded: 'Awarded', users: 'Creators' };
+      screen(by ? 'My Online Levels' : titles[tab] || 'Results', list);
+      menu.querySelector('.head button').onclick = () => show('online');
+      paint('#1146c8');
+      attempt(async () => {
+        if (tab === 'users') {
+          const { users } = await S.api('users?q=' + encodeURIComponent(q));
           list.replaceChildren(...(users.length ? users.map(u => el('div', { className: 'listrow' }, el('div', { className: 'meta' }, el('h3', {}, crown(u.name, u.owner)), el('p', {}, `${u.levels} levels · ${u.awarded} awarded`)), btn('View', () => profile(u.name), 'go'))) : [el('p', {}, 'No creators found.')]));
         } else {
-          const { levels } = await S.api(`levels?tab=${onlineTab}&q=${q}`);
-          list.replaceChildren(...(levels.length ? levels.map(i => onlineRow(i, () => show('online'))) : [el('p', {}, 'No levels found.')]));
+          const query = new URLSearchParams(Object.entries({ tab, q, diff, length, by }).filter(([, v]) => v));
+          const { levels } = await S.api('levels?' + query);
+          list.replaceChildren(...(levels.length ? levels.map(i => onlineRow(i, () => show('results'))) : [el('p', {}, 'No levels found.')]));
         }
       });
-      search.onchange = load;
-      const tabs = el('div', { className: 'tabs' }, ...[['recent', 'Recent'], ['awarded', 'Awarded'], ['popular', 'Browse Top'], ['users', 'Creators']].map(([id, label]) => btn(label, () => { onlineTab = id; show('online'); }, id === onlineTab ? 'on' : '')));
-      screen('Online', tabs, el('div', { className: 'row' }, search, btn('Search', load, 'go')), list);
-      load();
     },
     versions() { screen('Versions', ...CHANGELOG.map(([v, text]) => el('div', { className: 'card' }, el('h3', {}, 'v' + v), el('p', {}, text)))); },
     settings() {
@@ -328,7 +359,7 @@
       screen('Options', opt('Music volume', 'volume', 'range'), opt('Sound effects', 'sfx', 'range'), opt('Ghost of your best run', 'ghost', 'checkbox'), opt('Show hitboxes', 'hitboxes', 'checkbox'), el('label', {}, 'Server URL', server));
     },
   };
-  function show(name) { GD.game.stop(); hideOverlay(); current = name; menu.classList.remove('scenery'); screens[name](); menu.scrollTop = 0; }
+  function show(name) { GD.game.stop(); hideOverlay(); current = name; menu.classList.remove('scenery'); menu.dataset.screen = name; paint('#1f56d6'); screens[name](); menu.scrollTop = 0; }
   addEventListener('keydown', e => {
     if (menu.hidden || current !== 'levels' || !over.hidden) return;
     const d = e.code === 'ArrowLeft' ? -1 : e.code === 'ArrowRight' ? 1 : 0;

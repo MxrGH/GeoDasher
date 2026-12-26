@@ -9,7 +9,7 @@
 
   function open(level) {
     close();
-    ed = { level: level ? JSON.parse(JSON.stringify(level)) : blank(), tool: 'block', camX: -2, camY: -3.6, zoom: 1, undo: [], redo: [], drag: null };
+    ed = { level: level ? JSON.parse(JSON.stringify(level)) : blank(), tool: 'block', mode: 'build', sel: null, camX: -2, camY: -3.6, zoom: 1, undo: [], redo: [], drag: null };
     document.body.classList.add('editing');
     buildBar();
     raf = requestAnimationFrame(draw);
@@ -33,6 +33,7 @@
     const L = ed.level;
     if (p.x < 0 || p.y < 0 || p.y > 29 || p.x > 4999) return;
     const at = L.objects.findIndex(o => o.x === p.x && o.y === p.y);
+    if (ed.mode === 'edit' && ed.tool !== 'erase') { ed.sel = at >= 0 ? L.objects[at] : null; return; }
     if (ed.tool === 'erase') { if (at >= 0) { L.objects.splice(at, 1); L.verified = false; } return; }
     if (at >= 0 && L.objects[at].t === ed.tool) return;
     if (ed.tool === 'end') L.objects = L.objects.filter(o => o.t !== 'end');
@@ -49,7 +50,7 @@
     if (ed.tool === 'pan' || e.button === 1 || e.shiftKey) ed.drag = { pan: true, x: e.clientX, y: e.clientY };
     else {
       snapshot(); ed.drag = { pan: false };
-      const keep = ed.tool; if (e.button === 2) ed.tool = 'erase';
+      const keep = ed.tool; if (e.button === 2 || ed.mode === 'delete') ed.tool = 'erase';
       ed.drag.tool = ed.tool; apply(cell(e)); ed.tool = keep;
     }
   });
@@ -93,12 +94,15 @@
     g.strokeStyle = '#4dff88'; g.strokeRect(sx(0), sy(1), u, u);
     for (const o of L.objects) if (sx(o.x) > -u * 2 && sx(o.x) < W + u) GD.drawObject(g, o, sx(o.x), sy(o.y + 1), u, now / 1000, L.color);
     const h = ed.hover;
-    if (h && ed.tool !== 'pan') {
+    if (ed.sel && L.objects.includes(ed.sel)) { g.strokeStyle = '#35e0f0'; g.lineWidth = 4; g.strokeRect(sx(ed.sel.x), sy(ed.sel.y + 1), u, u); }
+    const slider = document.getElementById('scrub');
+    if (slider && document.activeElement !== slider) slider.value = ed.camX;
+    if (h && ed.tool !== 'pan' && ed.mode === 'build') {
       g.globalAlpha = 0.45; if (ed.tool !== 'erase') GD.drawObject(g, { t: ed.tool }, sx(h.x), sy(h.y + 1), u, now / 1000, L.color); g.globalAlpha = 1;
       g.strokeStyle = ed.tool === 'erase' ? '#ff5470' : '#8dfb3f'; g.lineWidth = 3; g.strokeRect(sx(h.x), sy(h.y + 1), u, u);
     }
     g.fillStyle = '#fff'; g.font = `${canvas.height * 0.022}px Russo, sans-serif`;
-    g.fillText(`${L.name} · ${L.objects.length} objects · x ${h ? h.x : 0}  y ${h ? h.y : 0}`, 14, canvas.height * 0.15);
+    g.fillText(`${L.name} · ${L.objects.length} objects · x ${h ? h.x : 0}  y ${h ? h.y : 0}`, canvas.width * 0.15, canvas.height * 0.15);
   }
 
   function save() {
@@ -157,30 +161,61 @@
     } catch (e) { ui().toast(e.message); }
   }
 
+  // Move, copy or remove the object picked in Edit mode.
+  function nudge(dx, dy, copy) {
+    const o = ed.sel, L = ed.level;
+    if (!o || !L.objects.includes(o)) return ui().toast('Tap an object first');
+    const x = o.x + dx, y = o.y + dy;
+    if (x < 0 || y < 0 || y > 29 || x > 4999 || L.objects.some(n => n !== o && n.x === x && n.y === y)) return ui().toast('No room there');
+    if (copy && (o.t === 'end' || (o.t === 'coin' && L.objects.filter(n => n.t === 'coin').length >= 3))) return ui().toast('Cannot copy that');
+    snapshot(); L.verified = false;
+    // Replace rather than mutate so that undo snapshots stay accurate.
+    const moved = { t: o.t, x, y };
+    if (copy) L.objects.push(moved); else L.objects[L.objects.indexOf(o)] = moved;
+    ed.sel = moved;
+  }
+
   function buildBar() {
-    const el = ui().el, bar = document.getElementById('editorbar'), pal = document.getElementById('palette');
-    const btn = (label, fn) => el('button', { onclick: fn }, label);
+    const el = ui().el, bar = document.getElementById('editorbar'), pal = document.getElementById('palette'), cats = document.getElementById('cats');
+    const text = (label, fn, cls = '') => el('button', { onclick: () => { GD.audio.sfx('click'); fn(); }, className: cls }, label);
+    const round = (name, title, fn) => { const b = text('', fn, 'round go'); b.title = title; b.append(GD.glyph(name, 34)); return b; };
+    const zoom = k => { ed.zoom = Math.max(0.4, Math.min(2.5, ed.zoom * k)); };
+    const scrub = el('input', { type: 'range', id: 'scrub', min: -2, max: Math.max(80, ...ed.level.objects.map(o => o.x + 10)), step: 1 });
+    scrub.oninput = () => { ed.camX = +scrub.value; };
     bar.replaceChildren(
-      btn('← Back', () => { save(); close(); ui().show('create'); }), btn('Save', save), btn('▶ Test', () => test(false)), btn('▶ From here', () => test(true)),
-      btn('Undo', () => history(ed.undo, ed.redo)), btn('Redo', () => history(ed.redo, ed.undo)),
-      btn('−', () => { ed.zoom = Math.max(0.4, ed.zoom * 0.8); }), btn('+', () => { ed.zoom = Math.min(2.5, ed.zoom * 1.25); }),
-      btn('Settings', settings), btn('Share', share), btn('Publish', publish));
-    const CATS = [['Build', /^(block|slab|deco|end|coin)$/], ['Hazards', /^(spike|spikeD|saw)$/], ['Orbs & Pads', /^(orb|pad)_/], ['Portals', /^(mode|grav|size|speed)_/]];
-    const cats = document.getElementById('cats');
-    const fill = index => {
+      round('undo', 'Undo', () => history(ed.undo, ed.redo)), round('redo', 'Redo', () => history(ed.redo, ed.undo)),
+      round('trash', 'Delete selected', () => { if (!ed.sel) return ui().toast('Tap an object in Edit mode first'); snapshot(); ed.level.objects = ed.level.objects.filter(o => o !== ed.sel); ed.sel = null; ed.level.verified = false; }),
+      scrub, round('gear', 'Level settings', settings), round('pause', 'Save and exit', () => { save(); close(); ui().show('create'); }));
+    document.getElementById('side').replaceChildren(
+      round('play', 'Test from start', () => test(false)), round('flag', 'Test from here', () => test(true)), round('zoomin', 'Zoom in', () => zoom(1.25)), round('zoomout', 'Zoom out', () => zoom(0.8)),
+      round('down', 'Save', save), round('paper', 'Level code', share), round('server', 'Publish', publish));
+
+    const CATS = [['block', /^(block|slab|deco|end|coin)$/], ['spike', /^(spike|spikeD|saw)$/], ['orb_yellow', /^orb_/], ['pad_yellow', /^pad_/], ['mode_cube', /^mode_/], ['speed_1', /^(speed|grav|size)_/]];
+    const thumb = (t, size) => {
+      const c = el('canvas', { width: size, height: size }), g = c.getContext('2d');
+      if (/^(mode|speed|grav|size)_/.test(t)) GD.drawObject(g, { t }, size * 0.35, size * 0.6, size * 0.28, 0, 200);
+      else GD.drawObject(g, { t }, size * 0.15, size * 0.15, size * 0.7, 0, 200);
+      return c;
+    };
+    const fillPalette = index => {
       [...cats.children].forEach((c, i) => c.classList.toggle('on', i === index));
-      pal.replaceChildren(...['pan', 'erase', ...GD.TYPES.filter(t => CATS[index][1].test(t))].map(t => {
-        const c = el('canvas', { width: 40, height: 40 }), cg = c.getContext('2d');
-        if (t === 'pan' || t === 'erase') { cg.fillStyle = '#fff'; cg.font = '26px sans-serif'; cg.textAlign = 'center'; cg.fillText(t === 'pan' ? '✥' : '✖', 20, 29); }
-        else if (/^(mode|speed|grav|size)_/.test(t)) GD.drawObject(cg, { t }, 14, 24, 12, 0, 200);
-        else GD.drawObject(cg, { t }, 6, 6, 28, 0, 200);
-        const b = el('button', { title: t.replace('_', ' '), className: t === ed.tool ? 'on' : '' }, c);
-        b.onclick = () => { GD.audio.sfx('click'); ed.tool = t; [...pal.children].forEach(x => x.classList.toggle('on', x === b)); };
+      pal.replaceChildren(...GD.TYPES.filter(t => CATS[index][1].test(t)).map(t => {
+        const b = el('button', { title: t.replace('_', ' '), className: t === ed.tool ? 'on' : '' }, thumb(t, 44));
+        b.onclick = () => { GD.audio.sfx('click'); ed.tool = t; setMode('build'); [...pal.children].forEach(x => x.classList.toggle('on', x === b)); };
         return b;
       }));
     };
-    cats.replaceChildren(...CATS.map(([name], i) => btn(name, () => fill(i))));
-    fill(0);
+    cats.replaceChildren(...CATS.map(([t], i) => { const b = text('', () => { setMode('build'); fillPalette(i); }); b.append(thumb(t, 30)); return b; }));
+
+    const modes = document.getElementById('modes');
+    const setMode = mode => {
+      ed.mode = mode; if (mode !== 'edit') ed.sel = null;
+      [...modes.children].forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
+      document.body.dataset.edit = mode;
+    };
+    modes.replaceChildren(...['build', 'edit', 'delete'].map(m => { const b = text(m.toUpperCase(), () => setMode(m), m === 'build' ? 'blue' : 'go'); b.dataset.mode = m; return b; }));
+    document.getElementById('nudge').replaceChildren(text('◀', () => nudge(-1, 0)), text('▲', () => nudge(0, 1)), text('▼', () => nudge(0, -1)), text('▶', () => nudge(1, 0)), text('Copy', () => nudge(1, 0, true)));
+    fillPalette(0); setMode('build');
   }
 
   GD.editor = { open, close };

@@ -13,7 +13,7 @@ function openDB(file) {
   const sql = new DatabaseSync(file);
   sql.exec(fs.readFileSync(path.join(ROOT, 'cloud/schema.sql'), 'utf8'));
   // Upgrade databases made by version 1.
-  for (const col of ['version INTEGER NOT NULL DEFAULT 1', 'rated_at INTEGER']) try { sql.exec('ALTER TABLE levels ADD COLUMN ' + col); } catch { /* already there */ }
+  for (const col of ['version INTEGER NOT NULL DEFAULT 1', 'rated_at INTEGER', 'len INTEGER NOT NULL DEFAULT 0']) try { sql.exec('ALTER TABLE levels ADD COLUMN ' + col); } catch { /* already there */ }
   // The small part of Cloudflare D1's interface that the API uses.
   return { prepare: q => ({ bind: (...a) => ({
     first: async () => sql.prepare(q).get(...a) ?? null,

@@ -77,11 +77,14 @@
     g.restore();
   }
 
-  const DIFFS = { 'N/A': '#9aa0b5', Auto: '#ffd93b', Easy: '#3bc8ff', Normal: '#57e02d', Hard: '#ffb51f', Harder: '#ff6a3b', Insane: '#ff4fc3', Demon: '#c8102e' };
+  const DIFFS = { 'N/A': '#9aa0b5', Auto: '#ffd93b', Easy: '#3bc8ff', Normal: '#57e02d', Hard: '#ffb51f', Harder: '#ff6a3b', Insane: '#ff4fc3', 'Easy Demon': '#a45cff', 'Medium Demon': '#d64bc8', Demon: '#e0443a', 'Insane Demon': '#e0246a', 'Extreme Demon': '#a50f24' };
   function drawDifficulty(g, name, x, y, r) {
-    const col = DIFFS[name] || DIFFS['N/A'];
+    const col = DIFFS[name] || DIFFS['N/A'], tier = /Demon$/.test(name) ? ['Easy Demon', 'Medium Demon', 'Demon', 'Insane Demon', 'Extreme Demon'].indexOf(name) : -1;
     g.save(); g.translate(x, y); g.strokeStyle = INK; g.lineWidth = r * 0.12; g.lineJoin = 'round'; g.lineCap = 'round';
-    if (name === 'Demon') for (const s of [-1, 1]) poly(g, [[s * r * .35, -r * .7], [s * r * 1.05, -r * 1.2], [s * r * .85, -r * .3]], '#f3e6c4');
+    if (tier >= 0) for (const s of [-1, 1]) {
+      poly(g, [[s * r * .35, -r * .7], [s * r * (1 + tier * .05), -r * (1.05 + tier * .08)], [s * r * .85, -r * .3]], '#f3e6c4');
+      if (tier > 2) poly(g, [[s * r * .9, 0], [s * r * 1.3, -r * .3], [s * r * .95, r * .35]], '#f3e6c4');
+    }
     if (name === 'Insane' || name === 'Harder') poly(g, [[-r * .5, -r * .72], [-r * .25, -r * 1.2], [0, -r * .85], [r * .25, -r * 1.2], [r * .5, -r * .72]], col);
     dot(g, 0, 0, r, col);
     g.fillStyle = 'rgba(255,255,255,.35)'; g.beginPath(); g.ellipse(-r * .3, -r * .55, r * .38, r * .18, -0.4, 0, 7); g.fill();
@@ -93,12 +96,21 @@
     else if (name === 'Easy') { eye(-1, .2); eye(1, .2); mouth(.02, .52, '#fff'); }
     else if (name === 'Normal') { eye(-1, .18); eye(1, .18); mouth(.08, .42); }
     else if (name === 'Hard') { eye(-1, .14); eye(1, .14); line([[-.35, .45], [.35, .45]]); }
-    else {
+    else if (tier >= 0) {
+      for (const s of [-1, 1]) poly(g, [[s * r * .65, -r * (.34 + tier * .03)], [s * r * .12, -r * .12], [s * r * .28, r * .06], [s * r * .55, -r * .02]], tier > 1 ? '#fff36b' : '#fff');
+      if (tier === 0) mouth(.12, .42, '#fff');
+      else {
+        const teeth = 3 + tier, w = .66, pts = [[-w * r, r * .25]];
+        for (let i = 1; i < teeth * 2; i++) pts.push([(-w + (w * 2 * i) / (teeth * 2)) * r, r * (i % 2 ? .42 : .25)]);
+        pts.push([w * r, r * .25], [r * .4, r * (.66 + tier * .04)], [-r * .4, r * (.66 + tier * .04)]);
+        poly(g, pts, '#fff');
+      }
+    } else {
       eye(-1, .13); eye(1, .13);
       const t = name === 'Harder' ? .1 : .22;
       line([[-.62, -.4 - t / 2], [-.14, -.28 + t / 2]]); line([[.62, -.4 - t / 2], [.14, -.28 + t / 2]]);
       if (name === 'Harder') line([[-.38, .52], [0, .38], [.38, .52]]);
-      else poly(g, [[-r * .5, r * .28], [r * .5, r * .28], [r * .32, r * .65], [-r * .32, r * .65]], '#fff'), name === 'Demon' && line([[-.45, .45], [-.25, .35], [-.05, .52], [.15, .35], [.45, .45]]);
+      else poly(g, [[-r * .5, r * .28], [r * .5, r * .28], [r * .32, r * .65], [-r * .32, r * .65]], '#fff');
     }
     g.restore();
   }

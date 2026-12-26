@@ -38,6 +38,9 @@ server.listen(0, async () => {
     await call(`levels/${id}/score`, { time: 20 }, fan.token);
     assert.strictEqual((await call('levels/' + id)).scores[0].time, 12.5);
     assert.strictEqual((await call('levels?tab=awarded')).levels.length, 1);
+    assert.strictEqual((await call('levels?diff=Hard&length=Tiny&by=fan&tab=trending')).levels.length, 1);
+    assert.strictEqual((await call('levels?diff=Demon')).levels.length, 0);
+    assert.strictEqual((await call('levels?length=XL')).levels.length, 0);
     assert.strictEqual((await call('users?q=fa')).users[0].name, 'fan');
     assert.strictEqual((await call('users/fan')).levels.length, 1);
     const updated = await call('levels', { level, update: id }, fan.token);
