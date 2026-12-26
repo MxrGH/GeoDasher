@@ -91,7 +91,7 @@
     const line = pts => { g.beginPath(); pts.forEach(([a, b], i) => g[i ? 'lineTo' : 'moveTo'](a * r, b * r)); g.stroke(); };
     const eye = (s, h) => { g.beginPath(); g.ellipse(s * r * .36, -r * .1, r * .14, r * h, 0, 0, 7); g.fillStyle = INK; g.fill(); };
     const mouth = (a, b, fill) => { g.beginPath(); g.arc(0, r * a, r * b, 0.15, Math.PI - 0.15); if (fill) { g.closePath(); paint(g, fill); } else g.stroke(); };
-    if (name === 'N/A') { g.fillStyle = INK; g.font = `${r * 1.1}px Russo, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', 0, r * .08); }
+    if (name === 'N/A') { g.fillStyle = INK; g.font = `${r * 1.1}px Lilita, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', 0, r * .08); }
     else if (name === 'Auto') { line([[-.55, -.15], [-.35, -.3], [-.15, -.15]]); line([[.15, -.15], [.35, -.3], [.55, -.15]]); mouth(.1, .35, INK); }
     else if (name === 'Easy') { eye(-1, .2); eye(1, .2); mouth(.02, .52, '#fff'); }
     else if (name === 'Normal') { eye(-1, .18); eye(1, .18); mouth(.08, .42); }

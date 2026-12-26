@@ -101,7 +101,7 @@
       g.globalAlpha = 0.45; if (ed.tool !== 'erase') GD.drawObject(g, { t: ed.tool }, sx(h.x), sy(h.y + 1), u, now / 1000, L.color); g.globalAlpha = 1;
       g.strokeStyle = ed.tool === 'erase' ? '#ff5470' : '#8dfb3f'; g.lineWidth = 3; g.strokeRect(sx(h.x), sy(h.y + 1), u, u);
     }
-    g.fillStyle = '#fff'; g.font = `${canvas.height * 0.022}px Russo, sans-serif`;
+    g.fillStyle = '#fff'; g.font = `${canvas.height * 0.022}px Lilita, sans-serif`;
     g.fillText(`${L.name} · ${L.objects.length} objects · x ${h ? h.x : 0}  y ${h ? h.y : 0}`, canvas.width * 0.15, canvas.height * 0.15);
   }
 

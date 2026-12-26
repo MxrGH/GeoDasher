@@ -1,8 +1,9 @@
 (function () {
   const GD = window.GD, S = GD.store;
   const menu = document.getElementById('menu'), over = document.getElementById('overlay');
-  const VERSION = '2.1.0';
+  const VERSION = '2.2.0';
   const CHANGELOG = [
+    ['2.2.0', 'Hand-drawn icons, new font and logo, recorded button sounds, chunkier panels.'],
     ['2.1.0', 'New menu artwork, creator hub, search with filters, rebuilt editor, five demon faces.'],
     ['2.0.0', 'New look, loading screen, 320 skins, difficulty faces, new music and sounds, news, creator profiles, Recent and Awarded tabs, daily rewards, level updates.'],
     ['1.2.0', 'Geometry Dash style layout, four trick levels, kinder corner collisions.'],
@@ -148,13 +149,13 @@
         btn('Play', () => playOnline(info), 'go'),
         S.isOwner ? btn('★ Rate', () => rateDialog(info, reload), 'gold') : null,
         info.song ? btn('♪', () => songDialog(info.song), 'blue') : null,
-        btn(`💬 ${info.comments}`, () => comments(info), 'blue'),
+        btn(`Chat ${info.comments}`, () => comments(info), 'blue'),
         btn('♥', () => attempt(() => S.api(`levels/${info.id}/like`, {}), reload), 'pink'),
         btn('Times', () => attempt(async () => {
           const r = await S.api('levels/' + info.id);
           overlay('Fastest clears', r.scores.length ? r.scores.map((s, i) => `${i + 1}. ${crown(s.name, s.owner)}: ${s.time.toFixed(2)}s`) : ['No clears yet'], [['Close', hideOverlay]]);
         })),
-        S.isOwner || S.token?.name === info.author ? btn('🗑', () => confirm(`Delete "${info.name}" from the server?`) && attempt(() => S.api('levels/' + info.id, null, 'DELETE'), reload), 'red') : null));
+        S.isOwner || S.token?.name === info.author ? btn('Delete', () => confirm(`Delete "${info.name}" from the server?`) && attempt(() => S.api('levels/' + info.id, null, 'DELETE'), reload), 'red') : null));
   }
 
   async function profile(name) {
@@ -187,7 +188,7 @@
       const round = (name, label, to) => square('', name, to, 'round', 60);
       const chest = square('Daily', 'chest', 'rewards', 'daily' + (S.rewardReady ? ' ready' : ''), 72);
       menu.replaceChildren(popper(), stats(), el('div', { className: 'title' },
-        el('h1', { className: 'logo' }, el('span', {}, 'GEO'), el('b', {}, 'DASHER')),
+        el('h1', { className: 'logo', ariaLabel: 'GeoDasher' }, ...[...'GEODASHER'].map((ch, i) => el(i < 3 ? 'span' : 'b', { style: `--i:${i}` }, ch))),
         el('div', { className: 'tiles' }, square('', 'kit', 'shop', 'side'), square('', 'play', 'levels', 'main', 160), square('', 'tools', 'creator', 'side'))),
         chest,
         el('div', { className: 'ground' }, el('div', { className: 'runner' }, icon('cube', 54)),
@@ -345,7 +346,7 @@
         }
       });
     },
-    versions() { screen('Versions', ...CHANGELOG.map(([v, text]) => el('div', { className: 'card' }, el('h3', {}, 'v' + v), el('p', {}, text)))); },
+    versions() { screen('Versions', el('p', {}, 'Icons: game-icons.net (Lorc, Delapouite and others), CC BY 3.0. Sounds: Kenney. Font: Lilita One.'), ...CHANGELOG.map(([v, text]) => el('div', { className: 'card' }, el('h3', {}, 'v' + v), el('p', {}, text)))); },
     settings() {
       const s = S.data.settings;
       const opt = (label, key, type) => {
@@ -377,7 +378,7 @@
   document.getElementById('cp').onclick = () => GD.game.checkpoint();
   show('home');
   // Keep the loading screen up until the font is ready and the bar has had time to fill.
-  Promise.all([document.fonts.load('20px Russo').catch(() => {}), new Promise(r => setTimeout(r, 1600))]).then(() => {
+  Promise.all([document.fonts.load('20px Lilita').catch(() => {}), new Promise(r => setTimeout(r, 1600))]).then(() => {
     show('home');
     const l = document.getElementById('loading');
     l.classList.add('done'); setTimeout(() => l.remove(), 500);

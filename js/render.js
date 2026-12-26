@@ -72,7 +72,7 @@
       g.fillStyle = core; g.beginPath(); g.ellipse(cx, py2, u * 0.45, u * 1.55, 0, 0, 7); g.fill();
       glow(g, c, u * 0.7);
       for (let i = 0; i < 2; i++) { g.strokeStyle = i ? '#fff' : c; g.lineWidth = u * (i ? 0.06 : 0.2); g.beginPath(); g.ellipse(cx, py2, u * (0.55 - i * 0.12), u * (1.65 - i * 0.2), 0, time * (i ? -3 : 2), time * (i ? -3 : 2) + 5); g.stroke(); }
-      g.shadowBlur = 0; g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = u * 0.1; g.font = `${u * 0.34}px Russo, sans-serif`; g.textAlign = 'center';
+      g.shadowBlur = 0; g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = u * 0.1; g.font = `${u * 0.34}px Lilita, sans-serif`; g.textAlign = 'center';
       g.strokeText(label, cx, py - u * 2.75); g.fillText(label, cx, py - u * 2.75);
     }
     g.restore();

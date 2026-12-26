@@ -197,13 +197,13 @@
     const pct = GD.progress(c, s);
     g.fillStyle = 'rgba(0,0,0,.4)'; g.fillRect(W * 0.3, u * 0.3, W * 0.4, u * 0.25);
     g.fillStyle = d.icon.primary; g.fillRect(W * 0.3, u * 0.3, W * 0.4 * (pct / 100), u * 0.25);
-    g.fillStyle = '#fff'; g.textAlign = 'left'; g.font = `${u * 0.4}px Russo, sans-serif`;
+    g.fillStyle = '#fff'; g.textAlign = 'left'; g.font = `${u * 0.4}px Lilita, sans-serif`;
     g.fillText(pct + '%', W * 0.71, u * 0.55);
     if (run.flash > 0) {
       run.flash -= 1 / 60;
-      g.textAlign = 'center'; g.lineWidth = u * 0.18; g.strokeStyle = '#000'; g.font = `${u * 1.1}px Russo, sans-serif`;
+      g.textAlign = 'center'; g.lineWidth = u * 0.18; g.strokeStyle = '#000'; g.font = `${u * 1.1}px Lilita, sans-serif`;
       g.strokeText(`NEW BEST ${run.lastPct}%`, W / 2, H * 0.35); g.fillText(`NEW BEST ${run.lastPct}%`, W / 2, H * 0.35); g.textAlign = 'left';
-      g.font = `${u * 0.4}px Russo, sans-serif`;
+      g.font = `${u * 0.4}px Lilita, sans-serif`;
     }
     g.fillText(`${run.practice ? 'PRACTICE · ' : ''}Attempt ${run.attempt}`, u * 0.4, u * 0.6);
   }

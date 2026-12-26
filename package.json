@@ -3,7 +3,7 @@
   "productName": "GeoDasher",
   "description": "Neon rhythm platformer",
   "author": "MxrGH",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "private": true,
   "main": "desktop/main.js",
   "scripts": {
@@ -18,7 +18,7 @@
   },
   "build": {
     "appId": "com.mxrgh.geodasher",
-    "files": ["index.html", "css/**", "js/**", "desktop/**"],
+    "files": ["index.html", "css/**", "js/**", "desktop/**", "CREDITS.md"],
     "win": { "signAndEditExecutable": false },
     "portable": { "artifactName": "GeoDasher.exe" }
   }

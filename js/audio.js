@@ -71,9 +71,19 @@
     return { bpm, prog: PROGRESSIONS[seed % PROGRESSIONS.length], hook: motif.concat(answer) };
   }
 
+  const buffers = {};
+  function sample(name, vol, fallback) {
+    if (buffers[name]) { const src = ac.createBufferSource(), g = ac.createGain(); src.buffer = buffers[name]; g.gain.value = vol; src.connect(g); g.connect(sfxBus); return src.start(); }
+    if (buffers[name] === undefined) {
+      buffers[name] = null;
+      const bytes = Uint8Array.from(atob(GD.SAMPLES[name]), c => c.charCodeAt(0));
+      ac.decodeAudioData(bytes.buffer).then(b => { buffers[name] = b; }).catch(() => {});
+    }
+    fallback();
+  }
   const fx = {
-    click: t => { voice(sfxBus, t, 0.07, 520, { type: 'triangle', slide: 900, vol: 0.2 }); hiss(sfxBus, t, 0.015, 0.1, 'highpass', 4000); },
-    hover: t => voice(sfxBus, t, 0.035, 1300, { type: 'sine', vol: 0.05 }),
+    click: t => sample('click', 0.8, () => voice(sfxBus, t, 0.07, 520, { type: 'triangle', slide: 900, vol: 0.2 })),
+    hover: t => sample('hover', 0.35, () => voice(sfxBus, t, 0.035, 1300, { type: 'sine', vol: 0.05 })),
     pop: t => { voice(sfxBus, t, 0.12, 220, { type: 'sine', slide: 1100, vol: 0.35 }); hiss(sfxBus, t + 0.05, 0.09, 0.15, 'highpass', 2500); },
     die: t => { hiss(sfxBus, t, 0.45, 0.45, 'lowpass', 5000, 150); voice(sfxBus, t, 0.35, 220, { slide: 35, vol: 0.3, cut: 1500 }); },
     coin: t => [0, 7, 12, 19].forEach((s, i) => voice(sfxBus, t + i * 0.055, 0.25, 880 * Math.pow(2, s / 12), { type: 'triangle', vol: 0.18 })),
