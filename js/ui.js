@@ -55,7 +55,7 @@
     const spawn = mode => {
       const size = 44 + Math.random() * 34, c = icon(mode, Math.round(size));
       c.className = 'floater';
-      c.style.cssText = `left:${Math.random() < 0.5 ? Math.random() * 14 : 80 + Math.random() * 12}%;top:${12 + Math.random() * 62}%;animation-delay:${-Math.random() * 6}s;animation-duration:${4 + Math.random() * 4}s`;
+      c.style.cssText = `left:${Math.random() < 0.5 ? Math.random() * 14 : 80 + Math.random() * 12}%;top:${10 + Math.random() * 50}%;animation-delay:${-Math.random() * 6}s;animation-duration:${4 + Math.random() * 4}s`;
       c.onpointerdown = () => {
         GD.audio.sfx('pop'); S.data.pops++; S.save();
         const r = c.getBoundingClientRect();
