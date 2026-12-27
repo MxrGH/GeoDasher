@@ -4,7 +4,8 @@ require('../js/engine.js');
 require('../js/levels.js');
 const GD = globalThis.GD;
 
-function solve(level, wantCoin, limit = 600000) {
+// hold = ticks between input changes: 14 is ~58 ms, so a pass never needs frame-perfect timing.
+function solve(level, wantCoin, hold = 14, limit = 600000) {
   const c = GD.compile(level);
   const coinX = wantCoin == null ? null : level.objects[wantCoin].x;
   const actions = level.platformer
@@ -18,7 +19,7 @@ function solve(level, wantCoin, limit = 600000) {
     best = Math.max(best, s.x);
     for (let i = actions.length - 1; i >= 0; i--) {
       const n = GD.clone(s);
-      for (let k = 0; k < 10 && !n.dead && !n.won; k++) GD.step(c, n, actions[i]);
+      for (let k = 0; k < hold && !n.dead && !n.won; k++) GD.step(c, n, actions[i]);
       nodes++;
       if (n.dead) continue;
       if (coinX != null && !n.coins.includes(wantCoin) && n.x > coinX + 1.5 && !level.platformer) continue;
@@ -41,6 +42,9 @@ const check = (label, r) => {
 };
 for (const lv of GD.levels) {
   check(lv.name, solve(lv));
+  check(`  ${lv.name} on an offset timing grid`, solve(lv, null, 17));
+  const noCoin = lv.objects.filter(o => o.t !== 'coin');
+  check(`  ${lv.name} without touching coins`, solve(Object.assign({}, lv, { objects: noCoin })));
   lv.objects.forEach((o, i) => { if (o.t === 'coin') check(`  coin at x=${o.x}`, solve(lv, i)); });
 }
 const days = Array.from({ length: 60 }, (_, i) => new Date(Date.UTC(2026, 11, 25 + i)).toISOString().slice(0, 10));

@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <div id="loading"><div class="cube"></div><h2>GEODASHER</h2><div class="track"><i></i></div></div>
+  <div id="loading"><h2>GEODASHER</h2><div class="run"><div class="cube"></div><b></b><b></b><b></b></div><div class="track"><i></i></div><p id="tip"></p></div>
   <canvas id="game"></canvas>
   <div id="hud"><button id="cp" title="Place checkpoint (practice)">◆</button><button id="pause" title="Pause">❚❚</button></div>
   <div id="touch"><button data-hold="left">◀</button><button data-hold="right">▶</button></div>
@@ -21,6 +21,7 @@
   <main id="menu"></main>
   <div id="overlay" hidden></div>
   <script src="js/config.js"></script>
+  <script src="js/wasm.js"></script>
   <script src="js/engine.js"></script>
   <script src="js/glyphs.js"></script>
   <script src="js/samples.js"></script>

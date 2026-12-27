@@ -1,8 +1,9 @@
 (function () {
   const GD = window.GD, S = GD.store;
   const menu = document.getElementById('menu'), over = document.getElementById('overlay');
-  const VERSION = '2.2.0';
+  const VERSION = '3.0.0';
   const CHANGELOG = [
+    ['3.0.0', 'Online accounts and levels on a new server, C physics engine, rebuilt levels, chevron speed portals, monsters, colour switches, new songs, loading tips.'],
     ['2.2.0', 'Hand-drawn icons, new font and logo, recorded button sounds, chunkier panels.'],
     ['2.1.0', 'New menu artwork, creator hub, search with filters, rebuilt editor, five demon faces.'],
     ['2.0.0', 'New look, loading screen, 320 skins, difficulty faces, new music and sounds, news, creator profiles, Recent and Awarded tabs, daily rewards, level updates.'],
@@ -55,7 +56,22 @@
     const spawn = mode => {
       const size = 44 + Math.random() * 34, c = icon(mode, Math.round(size));
       c.className = 'floater';
-      c.style.cssText = `left:${Math.random() < 0.5 ? Math.random() * 14 : 80 + Math.random() * 12}%;top:${10 + Math.random() * 50}%;animation-delay:${-Math.random() * 6}s;animation-duration:${4 + Math.random() * 4}s`;
+      // Each icon drifts, spins and bounces off the screen edges until popped.
+      let x = Math.random() * (innerWidth - size), y = Math.random() * (innerHeight * 0.65), a = 0;
+      let vx = (40 + Math.random() * 70) * (Math.random() < 0.5 ? -1 : 1), vy = (30 + Math.random() * 60) * (Math.random() < 0.5 ? -1 : 1);
+      const spin = (Math.random() - 0.5) * 120;
+      let before = performance.now();
+      const move = now => {
+        if (!c.isConnected) return;
+        const dt = Math.min(0.05, (now - before) / 1000); before = now;
+        x += vx * dt; y += vy * dt; a += spin * dt;
+        if (x < 0 || x > innerWidth - size) { vx = -vx; x = Math.max(0, Math.min(innerWidth - size, x)); }
+        if (y < 0 || y > innerHeight * 0.72) { vy = -vy; y = Math.max(0, Math.min(innerHeight * 0.72, y)); }
+        c.style.transform = `translate(${x}px,${y}px) rotate(${a}deg)`;
+        requestAnimationFrame(move);
+      };
+      c.style.transform = `translate(${x}px,${y}px)`;
+      requestAnimationFrame(now => { before = now; requestAnimationFrame(move); });
       c.onpointerdown = () => {
         GD.audio.sfx('pop'); S.data.pops++; S.save();
         const r = c.getBoundingClientRect();
@@ -179,6 +195,14 @@
     }
   }
 
+  async function loadMedia(id, node) {
+    try {
+      const { type, chunks } = await S.api(`news/${id}/media`);
+      const parts = chunks.map(c => Uint8Array.from(atob(c), ch => ch.charCodeAt(0)));
+      node.src = URL.createObjectURL(new Blob(parts, { type }));
+    } catch { node.replaceWith(el('p', {}, 'Could not load the attachment')); }
+  }
+
   // ---------- screens ----------
   let levelIndex = 0, current = 'home', shopMode = 'cube', filters = { tab: 'recent', q: '' };
   const paint = color => { menu.style.backgroundColor = color; };
@@ -247,9 +271,10 @@
       attempt(async () => {
         const { news } = await S.api('news');
         list.replaceChildren(...(news.length ? news.map(n => {
-          const src = `${S.serverURL}/api/news/${n.id}/media`;
+          const media = n.type ? el(n.type.startsWith('video/') ? 'video' : 'img', { controls: true, className: 'media' }) : null;
+          if (media) loadMedia(n.id, media);
           return el('article', { className: 'card' }, el('h3', {}, n.title), el('small', {}, new Date(n.created).toLocaleDateString()), el('p', {}, n.body),
-            n.type ? el(n.type.startsWith('video/') ? 'video' : 'img', { src, controls: true, className: 'media' }) : null,
+            media,
             S.isOwner ? btn('Delete', () => confirm('Delete this post?') && attempt(() => S.api('news/' + n.id, null, 'DELETE'), () => show('news')), 'red') : null);
         }) : [el('p', {}, 'No news yet.')]));
       });
@@ -296,22 +321,22 @@
     account() {
       const t = S.totals();
       const tally = el('div', { className: 'tally' }, ...[['★', t.stars, 'Stars'], ['☾', t.moons, 'Moons'], ['●', t.coins, 'Coins'], ['◉', S.data.orbs, 'Orbs']].map(([m, v, l]) => el('div', {}, el('b', {}, `${m} ${v}`), el('small', {}, l))));
-      const form = (title, note, onLogin, onRegister, key) => {
-        const name = el('input', { placeholder: 'Username', autocomplete: 'username' }), pass = el('input', { type: 'password', placeholder: 'Password' });
-        const go = fn => attempt(() => fn(name.value.trim(), pass.value), () => { toast('Welcome!'); show('account'); });
-        return el('div', { className: 'card' }, el('h3', {}, title), el('p', {}, note), name, pass, key, el('div', { className: 'row' }, btn('Log in', () => go(onLogin), 'go'), btn('Register', () => go(onRegister), 'blue')));
-      };
-      const ownerKey = el('input', { type: 'password', placeholder: 'Owner key (owner only, to register)' });
-      const local = S.user
-        ? el('div', { className: 'card' }, el('h3', {}, 'Device profile'), el('p', {}, `Signed in as ${S.name}`), btn('Log out', () => { S.logout(); show('account'); }, 'red'))
-        : form('Device profile', 'Separate progress per player on this computer.', (n, p) => S.login(n, p), (n, p) => S.register(n, p));
-      const online = S.token
-        ? el('div', { className: 'card' }, el('h3', {}, 'Online account'), el('p', {}, `Signed in as ${crown(S.token.name, S.isOwner)}`), el('div', { className: 'row' },
+      const field = (placeholder, type, autocomplete) => el('input', { placeholder, type: type || 'text', autocomplete: autocomplete || 'off' });
+      let card;
+      if (S.token) {
+        const old = field('Current password', 'password'), pass = field('New password', 'password');
+        card = el('div', { className: 'card' }, el('h3', {}, `Signed in as ${crown(S.token.name, S.isOwner)}`), el('div', { className: 'row' },
           btn('Upload save', () => attempt(() => S.cloudSave(), () => toast('Saved to cloud')), 'go'),
           btn('Download save', () => confirm('Replace progress on this device with the cloud save?') && attempt(() => S.cloudLoad(), () => show('account')), 'blue'),
-          btn('Log out', () => { S.onlineLogout(); show('account'); }, 'red')))
-        : form('Online account', 'Cloud save, publishing and comments.', (n, p) => S.onlineAuth('login', n, p), (n, p) => S.onlineAuth('register', n, p, ownerKey.value), ownerKey);
-      screen('Profile', icon('cube', 110), tally, el('div', { className: 'grid' }, local, online));
+          btn('Log out', () => { S.onlineLogout(); show('account'); }, 'red')),
+          old, pass, btn('Change password', () => attempt(() => S.changePassword(old.value, pass.value), () => { toast('Password changed'); show('account'); }), 'blue'));
+      } else {
+        const name = field('Username', 'text', 'username'), pass = field('Password', 'password', 'current-password');
+        const go = kind => attempt(() => S.onlineAuth(kind, name.value.trim(), pass.value), () => { toast('Welcome!'); show('account'); });
+        card = el('div', { className: 'card' }, el('h3', {}, 'Your account'), el('p', {}, 'Cloud save, publishing, likes and comments.'), name, pass,
+          el('div', { className: 'row' }, btn('Log in', () => go('login'), 'go'), btn('Register', () => go('register'), 'blue')));
+      }
+      screen('Profile', icon('cube', 110), tally, el('div', { className: 'grid' }, card));
     },
     online() {
       const box = el('input', { placeholder: 'Enter a level name or creator', value: filters.q || '' });
@@ -355,9 +380,7 @@
         i.onchange = () => GD.audio.sfx('coin');
         return el('label', {}, label, i);
       };
-      const server = el('input', { value: S.data.server, placeholder: GD.SERVER || 'blank = same address as this page' });
-      server.onchange = () => { S.data.server = server.value.trim(); S.onlineLogout(); S.save(); };
-      screen('Options', opt('Music volume', 'volume', 'range'), opt('Sound effects', 'sfx', 'range'), opt('Ghost of your best run', 'ghost', 'checkbox'), opt('Show hitboxes', 'hitboxes', 'checkbox'), el('label', {}, 'Server URL', server));
+      screen('Options', opt('Music volume', 'volume', 'range'), opt('Sound effects', 'sfx', 'range'), opt('Ghost of your best run', 'ghost', 'checkbox'), opt('Show hitboxes', 'hitboxes', 'checkbox'));
     },
   };
   function show(name) { GD.game.stop(); hideOverlay(); current = name; menu.classList.remove('scenery'); menu.dataset.screen = name; paint('#1f56d6'); screens[name](); menu.scrollTop = 0; }
@@ -377,10 +400,19 @@
   document.getElementById('pause').onclick = () => GD.game.pause();
   document.getElementById('cp').onclick = () => GD.game.checkpoint();
   show('home');
-  // Keep the loading screen up until the font is ready and the bar has had time to fill.
-  Promise.all([document.fonts.load('20px Lilita').catch(() => {}), new Promise(r => setTimeout(r, 1600))]).then(() => {
+  const TIPS = ['Hold jump to bounce again the moment you land.', 'Tap a ring while you touch it to jump in mid-air.', 'Coins are always optional. Look for rings floating over safe ground.',
+    'Practice mode: Z drops a checkpoint, X removes it.', 'The robot jumps higher the longer you hold.', 'One chevron pointing back slows you down. Four pointing forward is the fastest.',
+    'The spider snaps to the other side. Check what is above you first.', 'Pop the icons on the main menu.'];
+  const tip = document.getElementById('tip');
+  let shown = Math.floor(Math.random() * TIPS.length);
+  const nextTip = () => { if (tip) tip.textContent = 'Tip: ' + TIPS[shown++ % TIPS.length]; };
+  nextTip();
+  // Keep the loading screen up until the font is ready and there has been time to read a tip.
+  Promise.all([document.fonts.load('20px Lilita').catch(() => {}), new Promise(r => setTimeout(r, 3000))]).then(() => {
     show('home');
     const l = document.getElementById('loading');
     l.classList.add('done'); setTimeout(() => l.remove(), 500);
   });
+  // Refresh the signed-in account (name and owner status) from the server.
+  if (S.token) S.api('me').catch(e => { if (/Log in/.test(e.message)) { S.onlineLogout(); show(current); } });
 })();

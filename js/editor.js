@@ -4,7 +4,7 @@
   const g = canvas.getContext('2d');
   let ed = null, raf = 0;
 
-  const blank = () => ({ id: 'my-' + Date.now().toString(36), name: 'My Level', color: 200, bpm: 128, seed: Date.now() % 1000,
+  const blank = () => ({ id: 'my-' + Date.now().toString(36), name: 'My Level', color: 200, bpm: 128, seed: Date.now() % 1000, style: 0,
     speed: 1, song: 0, mode: 'cube', platformer: false, objects: [{ t: 'end', x: 60, y: 0 }], verified: false });
 
   function open(level) {
@@ -128,14 +128,14 @@
       if (type === 'select') extra.forEach(([v, t]) => input.append(el('option', { value: v }, t)));
       if (type === 'checkbox') input.checked = L[key]; else input.value = L[key];
       input.onchange = () => {
-        L[key] = type === 'checkbox' ? input.checked : type === 'number' || key === 'speed' ? +input.value : input.value;
+        L[key] = type === 'checkbox' ? input.checked : type === 'number' || key === 'speed' || key === 'style' ? +input.value : input.value;
         Object.assign(L, GD.sanitize(L), { id: L.id, onlineId: L.onlineId }); L.verified = false;
       };
       return el('label', {}, label, input);
     };
     ui().overlay('Level settings', [
-      field('Name', 'name', 'text'), field('Color (0-360)', 'color', 'number'), field('Tempo (BPM)', 'bpm', 'number'), field('Music seed', 'seed', 'number'), field('Newgrounds song ID (0 = generated music)', 'song', 'number'), ui().btn('Get this song', () => ui().songDialog(L.song)),
-      field('Start mode', 'mode', 'select', GD.MODES.map(m => [m, m])), field('Start speed', 'speed', 'select', [[0, 'slow'], [1, 'normal'], [2, 'fast'], [3, 'very fast']]),
+      field('Name', 'name', 'text'), field('Color (0-360)', 'color', 'number'), field('Tempo (BPM)', 'bpm', 'number'), field('Music seed', 'seed', 'number'), field('Music style', 'style', 'select', ['Bounce', 'Spring', 'Stomp', 'Float', 'Circus', 'Rush', 'Temple', 'Machine', 'Keep'].map((n, i) => [i, n])), field('Newgrounds song ID (0 = generated music)', 'song', 'number'), ui().btn('Get this song', () => ui().songDialog(L.song)),
+      field('Start mode', 'mode', 'select', GD.MODES.map(m => [m, m])), field('Start speed', 'speed', 'select', [[0, 'slow'], [1, 'normal'], [2, 'fast'], [3, 'very fast'], [4, 'extreme']]),
       field('Platformer', 'platformer', 'checkbox'),
     ], [['Done', ui().hideOverlay]]);
   }
@@ -190,7 +190,7 @@
       round('play', 'Test from start', () => test(false)), round('flag', 'Test from here', () => test(true)), round('zoomin', 'Zoom in', () => zoom(1.25)), round('zoomout', 'Zoom out', () => zoom(0.8)),
       round('down', 'Save', save), round('paper', 'Level code', share), round('server', 'Publish', publish));
 
-    const CATS = [['block', /^(block|slab|deco|end|coin)$/], ['spike', /^(spike|spikeD|saw)$/], ['orb_yellow', /^orb_/], ['pad_yellow', /^pad_/], ['mode_cube', /^mode_/], ['speed_1', /^(speed|grav|size)_/]];
+    const CATS = [['block', /^(block|slab|deco|end|coin|monster.*|color_.*)$/], ['spike', /^(spike|spikeD|saw)$/], ['orb_yellow', /^orb_/], ['pad_yellow', /^pad_/], ['mode_cube', /^mode_/], ['speed_1', /^(speed|grav|size)_/]];
     const thumb = (t, size) => {
       const c = el('canvas', { width: size, height: size }), g = c.getContext('2d');
       if (/^(mode|speed|grav|size)_/.test(t)) GD.drawObject(g, { t }, size * 0.35, size * 0.6, size * 0.28, 0, 200);

@@ -5,7 +5,7 @@
   const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage unavailable */ } };
 
   const fresh = () => ({ progress: {}, orbs: 0, attempts: 0, jumps: 0, myLevels: [], owned: ['c0', 'c1', ...['cube', 'ship', 'ball', 'ufo', 'wave', 'robot', 'spider', 'swing'].flatMap(m => [`s:${m}:0`, `s:${m}:1`])],
-    icon: { primary: '#4dff88', secondary: '#3bc8ff', face: 0 }, achievements: [], settings: { volume: 0.5, sfx: 0.7, hitboxes: false, ghost: true }, skins: {}, reward: { day: '', streak: 0 }, pops: 0, newsSeen: 0, server: '' });
+    icon: { primary: '#4dff88', secondary: '#3bc8ff', face: 0 }, achievements: [], settings: { volume: 0.5, sfx: 0.7, hitboxes: false, ghost: true }, skins: {}, reward: { day: '', streak: 0 }, pops: 0, newsSeen: 0 });
   const clean = l => Object.assign(GD.sanitize(l), { id: String(l.id), verified: !!l.verified, onlineId: Number(l.onlineId) || undefined });
 
   const COLORS = ['#4dff88', '#3bc8ff', '#ff6bd6', '#ffd93b', '#ff4d4d', '#b06bff', '#ff7a3b', '#ffffff', '#222233',
@@ -14,46 +14,20 @@
   // Skin n of a mode: the first two are free, later ones cost orbs and the last rows need stars.
   const skin = (mode, n) => ({ id: `s:${mode}:${n}`, kind: 'skin', mode, value: n, cost: n < 2 ? 0 : 40 + n * 10, need: n >= 35 ? { stars: 30 } : n >= 30 ? { stars: 12 } : null });
 
+  // Progress is kept on this computer, separately for each signed-in account and for guests.
+  const session = () => read('gd.token', null);
+  const slot = () => { const t = session(); return 'gd.save.' + (t ? t.name.toLowerCase() : 'guest'); };
   const store = {
-    user: read('gd.session', null),
     data: null,
-    accounts: () => read('gd.accounts', {}),
     load() {
-      const d = read('gd.save.' + (this.user || 'guest'), {});
+      const d = read(slot(), {});
       this.data = Object.assign(fresh(), d);
       this.data.owned = [...new Set([...fresh().owned, ...this.data.owned])];
       this.data.settings = Object.assign(fresh().settings, d.settings);
       this.data.icon.skins = this.data.skins;
     },
-    save() { write('gd.save.' + (this.user || 'guest'), this.data); },
-    async hash(password, salt) {
-      const enc = new TextEncoder();
-      const key = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
-      const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: enc.encode(salt), iterations: 100000, hash: 'SHA-256' }, key, 256);
-      return Array.from(new Uint8Array(bits), b => b.toString(16).padStart(2, '0')).join('');
-    },
-    check(name, password) {
-      if (!/^[A-Za-z0-9_]{3,16}$/.test(name)) throw new Error('Name: 3-16 letters, numbers or _');
-      if (password.length < 6) throw new Error('Password needs 6+ characters');
-    },
-    async register(name, password) {
-      this.check(name, password);
-      const all = this.accounts(), id = name.toLowerCase();
-      if (all[id] || id === 'guest') throw new Error('That name is taken on this device');
-      const salt = Array.from(crypto.getRandomValues(new Uint8Array(12))).join('.');
-      all[id] = { name, salt, hash: await this.hash(password, salt) };
-      write('gd.accounts', all);
-      const carry = this.user ? null : this.data; // keep guest progress on first sign-up
-      this.user = id; write('gd.session', id); this.load();
-      if (carry) { this.data = carry; this.save(); }
-    },
-    async login(name, password) {
-      const id = name.toLowerCase(), a = this.accounts()[id];
-      if (!a || (await this.hash(password, a.salt)) !== a.hash) throw new Error('Wrong name or password');
-      this.user = id; write('gd.session', id); this.load();
-    },
-    logout() { this.user = null; write('gd.session', null); this.load(); },
-    get name() { return this.user ? this.accounts()[this.user]?.name || this.user : 'Guest'; },
+    save() { write(slot(), this.data); },
+    get name() { return session()?.name || 'Guest'; },
 
     totals() {
       let stars = 0, moons = 0, coins = 0;
@@ -134,32 +108,50 @@
       return got.map(a => a[1]);
     },
 
-    // ---- online ----
-    get token() { return read('gd.token', null); },
-    get serverURL() { return (this.data.server || GD.SERVER || '').replace(/\/$/, ''); },
+    // ---- online (Supabase) ----
+    get token() { return session(); },
     async api(path, body, method) {
-      const res = await fetch(this.serverURL + '/api/' + path, {
-        method: method || (body ? 'POST' : 'GET'),
-        headers: Object.assign({ 'Content-Type': 'application/json' }, this.token ? { Authorization: 'Bearer ' + this.token.token } : {}),
-        body: body ? JSON.stringify(body) : undefined,
-      }).catch(() => { throw new Error('No server reachable. Check the Server URL in Settings.'); });
-      const json = await res.json().catch(() => { throw new Error('No GeoDasher server at that address'); });
-      if (!res.ok) throw new Error(json.error || 'Request failed');
+      const [route, query] = path.split('?');
+      const res = await fetch(GD.SUPABASE_URL + '/rest/v1/rpc/gd_api', {
+        method: 'POST',
+        headers: { apikey: GD.SUPABASE_KEY, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_method: method || (body ? 'POST' : 'GET'), p_path: route,
+          p_body: body || Object.fromEntries(new URLSearchParams(query)), p_token: session()?.token || null }),
+      }).catch(() => { throw new Error('Cannot reach the server. Check your internet connection.'); });
+      const json = await res.json().catch(() => { throw new Error('The server sent a bad reply'); });
+      if (!res.ok) throw new Error(json.message || 'Request failed');
+      if (json?.error) throw new Error(json.error);
       return json;
     },
-    async onlineAuth(kind, name, password, ownerKey) {
-      this.check(name, password);
-      // Stretch the password here: free cloud servers allow very little CPU time per request.
-      const stretched = await this.hash(password, 'geodasher:' + name.toLowerCase());
-      const r = await this.api(kind, { name, password: stretched, ownerKey: ownerKey || undefined });
-      write('gd.token', { token: r.token, name: r.name, owner: r.owner, server: this.serverURL });
+    check(name, password) {
+      if (!/^[A-Za-z0-9_]{3,16}$/.test(name)) throw new Error('Name: 3-16 letters, numbers or _');
+      if (password.length < 6) throw new Error('Password needs 6+ characters');
     },
-    onlineLogout() { write('gd.token', null); },
+    // Stretch the password before it leaves the computer.
+    async hash(password, name) {
+      const enc = new TextEncoder();
+      const key = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
+      const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: enc.encode('geodasher:' + name.toLowerCase()), iterations: 100000, hash: 'SHA-256' }, key, 256);
+      return Array.from(new Uint8Array(bits), b => b.toString(16).padStart(2, '0')).join('');
+    },
+    async onlineAuth(kind, name, password) {
+      this.check(name, password);
+      const r = await this.api(kind, { name, password: await this.hash(password, name) });
+      const guest = !session() && kind === 'register' ? this.data : null; // a new account keeps guest progress
+      write('gd.token', { token: r.token, name: r.name, owner: r.owner });
+      this.load();
+      if (guest) { this.data = guest; this.save(); }
+    },
+    async changePassword(old, password) {
+      this.check(this.name, password);
+      await this.api('password', { old: await this.hash(old, this.name), password: await this.hash(password, this.name) });
+    },
+    onlineLogout() { if (session()) this.api('logout', {}).catch(() => {}); write('gd.token', null); this.load(); },
     cloudSave() { this.data.stats = this.totals(); return this.api('save', { save: this.data }); },
     async cloudLoad() {
       const { save } = await this.api('save');
       if (!save) throw new Error('No cloud save yet');
-      const d = Object.assign(fresh(), save, { server: this.data.server });
+      const d = Object.assign(fresh(), save);
       d.myLevels = (Array.isArray(d.myLevels) ? d.myLevels : []).map(clean);
       d.icon.skins = d.skins; this.data = d; this.save();
     },

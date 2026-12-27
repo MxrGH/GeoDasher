@@ -2,7 +2,44 @@
   const GD = window.GD;
   const PAD = { yellow: '#ffd93b', pink: '#ff6bd6', red: '#ff4d4d', blue: '#3bc8ff', green: '#4dff88', dash: '#b7ff3b' };
   const MODE = { cube: '#4dff88', ship: '#ff6bd6', ball: '#ff7a3b', ufo: '#ffb23b', wave: '#3be8ff', robot: '#e8e8e8', spider: '#b06bff', swing: '#ffe23b' };
-  const SPEED = ['#ffb23b', '#3bc8ff', '#4dff88', '#ff6bd6'];
+  // Speed portals are chevrons: one pointing back for slow, then 1 to 4 pointing forward.
+  const SPEED = [['#ffd34a', '#ff8a1e'], ['#6fe6ff', '#2b9be8'], ['#8dff5a', '#35b52a'], ['#ff9cf5', '#e04ad6'], ['#ff6a4a', '#c81f22']];
+  const HUES = [210, 320, 130, 30, 265, 0]; // background colour triggers
+  function speedPortal(g, n, cx, cy, u, time) {
+    const count = Math.max(1, n), dir = n === 0 ? -1 : 1, step = u * 0.52, h = u * 1.15, w = u * 0.62, t = u * 0.36;
+    g.translate(cx + Math.sin(time * 5) * u * 0.05 * dir, cy); g.scale(dir, 1);
+    g.lineJoin = 'miter';
+    const tag = count * step * 0.5 + u * 0.3;
+    g.beginPath(); g.roundRect(tag - u * 0.35, -u * 0.34, u * 0.95, u * 0.68, u * 0.34); g.fillStyle = '#fff'; g.strokeStyle = '#0b0620'; g.lineWidth = u * 0.09; g.fill(); g.stroke();
+    for (let i = 0; i < count; i++) {
+      const x = tag + u * 0.3 + (i - (count - 1) / 2) * u * 0.11 - u * 0.09;
+      poly(g, [[x, -u * 0.2], [x + u * 0.07, -u * 0.2], [x + u * 0.2, 0], [x + u * 0.07, u * 0.2], [x, u * 0.2], [x + u * 0.13, 0]], '#0b0620');
+    }
+    for (let i = 0; i < count; i++) {
+      const x = (i - (count - 1) / 2) * step - w / 2;
+      const pts = [[x, -h], [x + t, -h], [x + w + t * 0.5, 0], [x + t, h], [x, h], [x + w - t * 0.5, 0]];
+      g.lineWidth = u * 0.22; poly(g, pts, null, '#0b0620');
+      g.lineWidth = u * 0.11; poly(g, pts, null, '#fff');
+      poly(g, pts, SPEED[n][0]);
+      poly(g, [[x + w - t * 0.5, 0], [x + w + t * 0.5, 0], [x + t, h], [x, h]], SPEED[n][1]);
+    }
+  }
+  // Big chomping jaws that loom behind the level. Decoration only.
+  function monster(g, cx, base, u, time, hang) {
+    g.translate(cx, base); if (hang) g.scale(1, -1);
+    const bite = (0.5 + 0.5 * Math.sin(time * 6)) * u * 0.55;
+    g.lineWidth = u * 0.1; g.lineJoin = 'miter';
+    const teeth = (y, d) => { for (let i = -3; i < 3; i++) poly(g, [[i * u * 0.55, y], [i * u * 0.55 + u * 0.27, y + d], [i * u * 0.55 + u * 0.55, y]], '#fff', '#0b0620'); };
+    poly(g, [[-u * 1.9, 0], [-u * 1.7, -u * 0.9], [u * 1.7, -u * 0.9], [u * 1.9, 0]], '#140a1e', '#ff3355');
+    teeth(-u * 0.9, -u * 0.55);
+    const top = -u * 2 - bite;
+    poly(g, [[-u * 1.8, top], [-u * 2.1, top - u * 1.5], [-u * 1.1, top - u], [0, top - u * 1.7], [u * 1.1, top - u], [u * 2.1, top - u * 1.5], [u * 1.8, top]], '#140a1e', '#ff3355');
+    teeth(top, u * 0.55);
+    for (const x of [-0.75, 0.75]) {
+      poly(g, [[x * u - u * 0.42, top - u * 0.75], [x * u + u * 0.42, top - u * (x < 0 ? 0.5 : 1)], [x * u + u * 0.42 * (x < 0 ? 1 : -1), top - u * 0.3], [x * u - u * 0.42 * (x < 0 ? 1 : -1), top - u * 0.3]], '#ffe23b');
+      circle(g, x * u, top - u * 0.45, u * 0.09, '#0b0620');
+    }
+  }
 
   function poly(g, pts, fill, stroke) {
     g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.closePath();
@@ -59,21 +96,23 @@
       glow(g, '#ffd93b', u * 0.5);
       for (const [k, c] of [[1, '#b8860b'], [0.78, '#ffd93b'], [0.4, '#fff3b0']]) { g.beginPath(); g.ellipse(cx, cy, u * w * k, u * 0.42 * k, 0, 0, 7); g.fillStyle = c; g.fill(); }
     } else if (t === 'end') { for (let i = -12; i < 8; i++) { g.fillStyle = i & 1 ? '#fff' : '#111'; g.fillRect(px, py + i * u, u * 0.3, u); g.fillStyle = i & 1 ? '#111' : '#fff'; g.fillRect(px + u * 0.3, py + i * u, u * 0.3, u); } }
+    else if (t === 'monster' || t === 'monsterD') monster(g, cx, t === 'monster' ? py + u : py, u, time + o.x, t === 'monsterD');
+    else if (t.startsWith('color_')) { // only the editor draws triggers
+      g.strokeStyle = '#fff'; poly(g, [[cx, py + u * 0.1], [px + u * 0.9, cy], [cx, py + u * 0.9], [px + u * 0.1, cy]], `hsl(${HUES[+t.slice(6)]},90%,55%)`, '#fff');
+    }
+    else if (t.startsWith('speed_')) speedPortal(g, +t.slice(6), cx, cy - u, u, time);
     else if (t === 'deco') { g.translate(cx, cy); g.rotate(time); glow(g, `hsl(${hue},100%,70%)`, u * 0.4); g.strokeStyle = '#fff'; g.strokeRect(-u * 0.25, -u * 0.25, u * 0.5, u * 0.5); }
     else {
-      let c, label;
-      if (t.startsWith('mode_')) { c = MODE[t.slice(5)]; label = t.slice(5).toUpperCase(); }
-      else if (t.startsWith('speed_')) { c = SPEED[+t.slice(6)]; label = '»'.repeat(+t.slice(6) + 1); }
-      else if (t.startsWith('grav_')) { c = t === 'grav_up' ? '#ffd93b' : '#3bc8ff'; label = t === 'grav_up' ? '▲' : '▼'; }
-      else { c = '#ff6bd6'; label = t === 'size_mini' ? 'MINI' : 'BIG'; }
+      let c;
+      if (t.startsWith('mode_')) c = MODE[t.slice(5)];
+      else if (t.startsWith('grav_')) c = t === 'grav_up' ? '#ffd93b' : '#3bc8ff';
+      else c = t === 'size_mini' ? '#ff6bd6' : '#4dff88';
       const py2 = cy - u;
       const core = g.createRadialGradient(cx, py2, 0, cx, py2, u * 1.4);
       core.addColorStop(0, '#fff'); core.addColorStop(0.3, c + 'aa'); core.addColorStop(1, c + '00');
       g.fillStyle = core; g.beginPath(); g.ellipse(cx, py2, u * 0.45, u * 1.55, 0, 0, 7); g.fill();
       glow(g, c, u * 0.7);
       for (let i = 0; i < 2; i++) { g.strokeStyle = i ? '#fff' : c; g.lineWidth = u * (i ? 0.06 : 0.2); g.beginPath(); g.ellipse(cx, py2, u * (0.55 - i * 0.12), u * (1.65 - i * 0.2), 0, time * (i ? -3 : 2), time * (i ? -3 : 2) + 5); g.stroke(); }
-      g.shadowBlur = 0; g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = u * 0.1; g.font = `${u * 0.34}px Lilita, sans-serif`; g.textAlign = 'center';
-      g.strokeText(label, cx, py - u * 2.75); g.fillText(label, cx, py - u * 2.75);
     }
     g.restore();
   }
@@ -160,5 +199,12 @@
     }
     g.drawImage(c, px - u / 2, py - u / 2);
   }
-  Object.assign(GD, { drawObject, drawCached, background, ground });
+    // Hue at position x: the level colour until a trigger, then blended over a few blocks.
+  function hueAt(triggers, base, x) {
+    let from = base, to = base, at = -99;
+    for (const o of triggers) { if (o.x > x) break; from = to; to = HUES[+o.t.slice(6)]; at = o.x; }
+    const k = Math.min(1, (x - at) / 5), d = ((to - from + 540) % 360) - 180;
+    return Math.round((from + d * k + 360) % 360);
+  }
+  Object.assign(GD, { drawObject, drawCached, background, ground, hueAt });
 })();

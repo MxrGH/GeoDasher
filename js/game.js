@@ -41,6 +41,7 @@
     document.body.classList.toggle('platformer', !!level.platformer);
     const solid = new Set(level.objects.filter(o => o.t === 'block').map(o => o.x + ',' + o.y));
     const has = (x, y) => solid.has(x + ',' + y);
+    run.triggers = level.objects.filter(o => o.t.startsWith('color_')).sort((a, b) => a.x - b.x);
     run.near = o => ({ u: has(o.x, o.y + 1), d: has(o.x, o.y - 1), l: has(o.x - 1, o.y), r: has(o.x + 1, o.y) });
     restart(true);
     last = performance.now(); acc = 0;
@@ -57,7 +58,7 @@
       GD.audio.play(run.level);
     }
     run.s.held = input.jump; run.s.buffer = false;
-    run.attempt++; d.attempts++; run.trace = []; run.tick = 0; run.dead = 0; run.over = false; run.paused = false;
+    run.attempt++; d.attempts++; run.trace = []; run.tick = 0; run.dead = 0; run.over = false; run.paused = false; run.rings = []; run.squash = 0;
     if (full === true) run.attempt = 1;
     GD.ui.hideOverlay();
   }
@@ -93,6 +94,7 @@
     run.deaths.push([s.x, s.y]); if (run.deaths.length > 200) run.deaths.shift();
     if (s.x > run.bestX && !run.practice) { run.bestX = s.x; run.ghost = run.trace; }
     for (let i = 0; i < 26; i++) run.particles.push({ x: s.x + 0.45, y: s.y + 0.45, vx: Math.cos(i) * (3 + (i % 5)), vy: Math.sin(i) * (3 + (i % 7)), life: 0.6 });
+    run.rings.push({ x: s.x + 0.45, y: s.y + 0.45, life: 1, big: true });
     run.dead = 0.7;
   }
 
@@ -132,10 +134,13 @@
         run.prev = { x: s.x, y: s.y };
         GD.step(run.c, s, input);
         if (wasGround && !s.ground && input.jump) GD.store.data.jumps++;
+        if (!wasGround && s.ground) run.squash = 1;
         if (!wasGround && s.ground && s.mode === 'cube')
           for (let i = 0; i < 5; i++) run.particles.push({ x: s.x + 0.2 * i, y: s.y + (s.grav > 0 ? 0 : 0.9), vx: i - 3, vy: 2 * s.grav, life: 0.25 });
         if (s.used.length > used) {
           const t = run.level.objects[s.used[s.used.length - 1]]?.t || '';
+          const o = run.level.objects[s.used[s.used.length - 1]];
+          run.rings.push({ x: o.x + 0.5, y: o.y + (/^(mode|speed|grav|size)_/.test(t) ? 1.5 : 0.5), life: 1, big: !t.startsWith('orb_') && !t.startsWith('pad_') });
           if (t.startsWith('orb_')) GD.audio.sfx('orb'); else if (s.mode !== mode || t.startsWith('speed_') || t.startsWith('grav_')) GD.audio.sfx('portal');
         }
         if (s.coins.length > coins) GD.audio.sfx('coin');
@@ -144,6 +149,9 @@
       }
       for (const p of run.particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy -= 14 * dt; p.life -= dt; }
       run.particles = run.particles.filter(p => p.life > 0);
+      for (const r of run.rings) r.life -= dt * 2.6;
+      run.rings = run.rings.filter(r => r.life > 0);
+      run.squash = Math.max(0, run.squash - dt * 7);
     }
     draw(now / 1000);
   }
@@ -160,15 +168,17 @@
     g.save();
     if (run.dead > 0.45) g.translate((Math.random() - 0.5) * u * 0.25, (Math.random() - 0.5) * u * 0.25);
     const sx = x => (x - run.camX) * u, sy = y => groundY - (y - run.camY) * u;
-    const hue = (level.color + (s.x > c.end / 2 ? 40 : 0)) % 360, beat = GD.audio.beat();
+    const hue = GD.hueAt(run.triggers, level.color, s.x), beat = GD.audio.beat();
     GD.background(g, W, H, hue, run.camX, beat);
 
     GD.ground(g, W, sy(0), u, hue, run.camX, beat);
     if (!['cube', 'robot'].includes(s.mode)) GD.ground(g, W, sy(GD.CEIL), u, hue, run.camX, beat, true);
 
+    // Monsters go behind everything else.
+    for (const o of level.objects) if (o.t.startsWith('monster') && sx(o.x) > -u * 4 && sx(o.x) < W + u * 4) GD.drawObject(g, o, sx(o.x), sy(o.y + 1), u, time, hue);
     for (let i = 0; i < level.objects.length; i++) {
       const o = level.objects[i], px = sx(o.x);
-      if (px < -u * 2 || px > W + u) continue;
+      if (px < -u * 3 || px > W + u * 2 || o.t.startsWith('monster') || o.t.startsWith('color_')) continue;
       if (o.t === 'coin' && s.coins.includes(i)) continue;
       GD.drawCached(g, o, px, sy(o.y + 1), u, time, hue, run.near(o));
     }
@@ -188,8 +198,16 @@
     g.strokeStyle = d.icon.secondary; g.lineWidth = u * (s.mode === 'wave' ? 0.2 : 0.1); g.globalAlpha = 0.6;
     g.beginPath(); run.trace.slice(-18).forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](sx(x + size / 2), sy(y + size / 2)));
     g.stroke(); g.globalAlpha = 1;
-    if (run.dead <= 0) GD.drawPlayer(g, sx(s.x + size / 2), sy(s.y + size / 2), size * u, s.mode,
-      s.mode === 'wave' ? Math.atan2(-s.vy, s.vx || 1) * (level.platformer ? s.face : 1) : s.angle, s.grav, d.icon, s.face);
+    if (run.dead <= 0) { // a quick squash on landing
+      const k = run.squash * 0.22, px = sx(s.x + size / 2), feet = sy(s.y + (s.grav > 0 ? 0 : size)), mid = sy(s.y + size / 2);
+      g.save(); g.translate(px, feet); g.scale(1 + k, 1 - k); g.translate(-px, -feet);
+      GD.drawPlayer(g, px, mid, size * u, s.mode, s.mode === 'wave' ? Math.atan2(-s.vy, s.vx || 1) * (level.platformer ? s.face : 1) : s.angle, s.grav, d.icon, s.face);
+      g.restore();
+    }
+    for (const r of run.rings) {
+      g.strokeStyle = `rgba(255,255,255,${r.life})`; g.lineWidth = u * 0.14 * r.life; g.beginPath();
+      g.arc(sx(r.x), sy(r.y), u * (0.3 + (1 - r.life) * (r.big ? 2.4 : 1)), 0, 7); g.stroke();
+    }
     g.fillStyle = d.icon.primary;
     for (const p of run.particles) g.fillRect(sx(p.x), sy(p.y), u * 0.16, u * 0.16);
 

@@ -3,7 +3,6 @@
   const GD = window.GD;
   let ac, master, musicBus, sfxBus, echo, noise, timer, step = 0, next = 0, song, startedAt = 0, track = null, wanted = 0;
   const hz = semi => 55 * Math.pow(2, semi / 12);
-  const PROGRESSIONS = [[0, 8, 3, 10], [0, 5, 8, 7], [0, 10, 8, 10], [0, 3, 5, 8]];
   const MINOR = [0, 2, 3, 5, 7, 8, 10];
 
   function ctx() {
@@ -42,33 +41,50 @@
     src.connect(fl); fl.connect(g); g.connect(bus); src.start(t, Math.random() * 0.5, len + 0.05);
   }
 
+  // Each level has its own style: instruments, drum pattern, bass rhythm and chords.
+  // kick/snare/hat are 16-step patterns; bass lists the steps that play.
+  const STYLES = [
+    { lead: 'triangle', bass: 'square', kick: 'x...x...x...x...', snare: '....x.......x...', hat: '..x...x...x...x.', line: [0, 3, 6, 8, 11, 14], prog: [0, 5, 8, 7], oct: 36 },
+    { lead: 'square', bass: 'sawtooth', kick: 'x..x..x.x..x..x.', snare: '....x.......x..x', hat: 'x.x.x.x.x.x.x.x.', line: [2, 5, 10, 13], prog: [0, 3, 5, 8], oct: 36 },
+    { lead: 'sawtooth', bass: 'sawtooth', kick: 'x.......x.x.....', snare: '........x.......', hat: '....x.......x...', line: [0, 1, 2, 8, 9, 10, 11], prog: [0, 1, 0, 10], oct: 24 },
+    { lead: 'sine', bass: 'triangle', kick: 'x.....x...x.....', snare: '....x.......x...', hat: 'x.xxx.xxx.xxx.xx', line: [0, 6, 10], prog: [0, 10, 8, 10], oct: 48 },
+    { lead: 'square', bass: 'square', kick: 'x...x...x...x...', snare: '....x..x....x...', hat: '..x...x...x...xx', line: [2, 3, 6, 7, 10, 11, 14, 15], prog: [0, 8, 3, 10], oct: 36 },
+    { lead: 'sawtooth', bass: 'square', kick: 'x...x...x...x.x.', snare: '....x.......x...', hat: 'xxxxxxxxxxxxxxxx', line: [0, 2, 4, 6, 8, 10, 12, 14], prog: [0, 5, 3, 7], oct: 36 },
+    { lead: 'triangle', bass: 'sawtooth', kick: 'x.........x.....', snare: '....x.......x...', hat: 'x..x..x..x..x..x', line: [0, 3, 6, 9, 12], prog: [0, 7, 8, 5], oct: 36 },
+    { lead: 'square', bass: 'sawtooth', kick: 'x..x....x..x....', snare: '....x.......x.x.', hat: '..x...x...x...x.', line: [0, 1, 4, 7, 8, 9, 12, 15], prog: [0, 0, 8, 10], oct: 24 },
+    { lead: 'sawtooth', bass: 'sawtooth', kick: 'x..xx..xx..xx..x', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.', line: [0, 2, 3, 5, 6, 8, 10, 11, 13, 14], prog: [0, 1, 8, 7], oct: 36 },
+  ];
   // 16th-note sequencer. Sections are 4 bars: intro, build, drop, drop, break, drop...
   function tick(t, s16) {
     const i = step % 16, bar = Math.floor(step / 16), section = Math.floor(bar / 4);
     const part = section === 0 ? 'intro' : section === 1 ? 'build' : section % 4 === 0 ? 'break' : 'drop';
-    const chord = song.prog[bar % 4], drop = part === 'drop';
+    const y = song.style, chord = y.prog[bar % 4], drop = part === 'drop';
     const note = deg => chord + MINOR[((deg % 7) + 7) % 7] + 12 * Math.floor(deg / 7);
-    if (part !== 'break' && i % 4 === 0) { voice(musicBus, t, 0.22, 140, { type: 'sine', slide: 42, vol: 0.55 }); hiss(musicBus, t, 0.02, 0.12, 'highpass', 3000); }
-    if (part !== 'intro' && i % 8 === 4) { hiss(musicBus, t, 0.16, 0.22, 'bandpass', 1900); voice(musicBus, t, 0.09, 220, { type: 'triangle', slide: 120, vol: 0.16 }); }
+    if (part !== 'break' && y.kick[i] === 'x') { voice(musicBus, t, 0.22, 150, { type: 'sine', slide: 42, vol: 0.55 }); hiss(musicBus, t, 0.02, 0.12, 'highpass', 3000); }
+    if (part !== 'intro' && y.snare[i] === 'x') { hiss(musicBus, t, 0.16, 0.2, 'bandpass', 1900); voice(musicBus, t, 0.09, 220, { type: 'triangle', slide: 120, vol: 0.15 }); }
     if (part === 'build' && bar % 4 === 3) hiss(musicBus, t, 0.08, 0.04 + i * 0.01, 'bandpass', 2200);
-    if (part !== 'break' && i % 2 === 0) hiss(musicBus, t, i % 4 === 2 ? 0.09 : 0.03, i % 4 === 2 ? 0.11 : 0.06, 'highpass', 8000);
-    if (part !== 'intro' && i % 4 !== 0) voice(musicBus, t, s16 * 0.9, hz(chord), { cut: drop ? 900 : 400, sweep: 120, vol: drop ? 0.24 : 0.13 });
-    if (i === 0) for (const d of [0, 2, 4]) for (const det of [-9, 9]) voice(musicBus, t, s16 * 15, hz(note(d) + 24), { detune: det, cut: drop ? 2600 : 1100, vol: 0.028, attack: 0.08 });
+    if (part !== 'break' && y.hat[i] === 'x') hiss(musicBus, t, i % 4 === 2 ? 0.08 : 0.03, i % 4 === 2 ? 0.1 : 0.05, 'highpass', 8000);
+    if (part !== 'intro' && y.line.includes(i)) voice(musicBus, t, s16 * 1.3, hz(chord + (i % 8 === 6 ? 12 : 0)), { type: y.bass, cut: drop ? 1000 : 450, sweep: 130, vol: drop ? 0.22 : 0.12 });
+    // Chords duck on the beat, which gives the track its pump.
+    if (i % 4 === 2) for (const d of [0, 2, 4]) for (const det of [-9, 9]) voice(musicBus, t, s16 * 2.6, hz(note(d) + 24), { detune: det, cut: drop ? 2600 : 1100, vol: 0.03, attack: 0.03 });
     const hook = song.hook[(i + (bar % 2) * 16) % 32];
-    if (hook != null && (drop || part === 'break')) voice(musicBus, t, s16 * 2.2, hz(note(hook) + 36), { type: 'square', cut: 4200, sweep: 900, vol: drop ? 0.075 : 0.05, echo: true });
-    if (part === 'intro' && i % 2 === 0) voice(musicBus, t, s16 * 1.5, hz(note([0, 2, 4, 7][(i / 2) % 4]) + 36), { type: 'triangle', vol: 0.07, echo: true });
+    if (hook != null && (drop || part === 'break')) {
+      voice(musicBus, t, s16 * 2.2, hz(note(hook) + y.oct), { type: y.lead, cut: 4200, sweep: 900, vol: drop ? 0.08 : 0.055, echo: true });
+      if (drop && section % 4 >= 2) voice(musicBus, t, s16 * 1.5, hz(note(hook) + y.oct + 12), { type: 'triangle', vol: 0.03, detune: 6 });
+    }
+    if (part === 'intro' && i % 2 === 0) voice(musicBus, t, s16 * 1.5, hz(note([0, 2, 4, 7][(i / 2) % 4]) + 36), { type: y.lead === 'sine' ? 'sine' : 'triangle', vol: 0.07, echo: true });
   }
   function schedule() {
     const s16 = 60 / song.bpm / 4;
     while (next < ac.currentTime + 0.15) { tick(next, s16); next += s16; step++; }
   }
   // A two-bar hook generated from the level's seed, so every level has its own tune.
-  function compose(seed, bpm) {
+  function compose(seed, bpm, style) {
     let n = seed * 2654435761 >>> 0;
     const rnd = m => { n = (n * 1664525 + 1013904223) >>> 0; return (n >>> 16) % m; };
     const motif = Array.from({ length: 16 }, (_, i) => (i % 4 === 0 || rnd(3) === 0 ? [0, 2, 4, 5, 7, 9][rnd(6)] : null));
     const answer = motif.map((v, i) => (i < 8 ? v : v == null ? null : [4, 2, 1, 0][rnd(4)]));
-    return { bpm, prog: PROGRESSIONS[seed % PROGRESSIONS.length], hook: motif.concat(answer) };
+    return { bpm, style: STYLES[style ?? seed % STYLES.length], hook: motif.concat(answer) };
   }
 
   const buffers = {};
@@ -110,7 +126,7 @@
     },
     synth(level) {
       if (!ctx()) return;
-      song = compose(level.seed || 1, level.bpm || 128);
+      song = compose(level.seed || 1, level.bpm || 128, level.style);
       echo.delayTime.value = (60 / song.bpm) * 0.75;
       step = 0; next = startedAt = ac.currentTime + 0.05;
       timer = setInterval(schedule, 40); schedule();
@@ -128,7 +144,7 @@
       ac = new OfflineAudioContext(1, 44100 * seconds, 44100); master = ac.destination;
       musicBus = ac.createGain(); musicBus.gain.value = 0.6; musicBus.connect(master); echo = ac.createDelay(1); echo.connect(musicBus);
       noise = ac.createBuffer(1, 44100, 44100); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-      song = compose(level.seed, level.bpm); echo.delayTime.value = 45 / song.bpm;
+      song = compose(level.seed, level.bpm, level.style); echo.delayTime.value = 45 / song.bpm;
       const s16 = 15 / song.bpm; step = 64; for (let t = 0; t < seconds; t += s16, step++) tick(t, s16);
       const out = await ac.startRendering();
       [ac, master, musicBus, sfxBus, echo, noise, song, step] = keep;

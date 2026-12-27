@@ -3,13 +3,13 @@
   "productName": "GeoDasher",
   "description": "Neon rhythm platformer",
   "author": "MxrGH",
-  "version": "2.2.0",
+  "version": "3.0.0",
   "private": true,
   "main": "desktop/main.js",
   "scripts": {
-    "start": "node server/server.js",
-    "test": "node tests/solve.test.js && node tests/server.test.mjs",
-    "app": "electron .",
+    "start": "electron .",
+    "test": "node tests/solve.test.js",
+    "engine": "sh tools/build-engine.sh",
     "exe": "electron-builder --win portable --x64 --publish never"
   },
   "devDependencies": {
