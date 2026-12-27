@@ -31,7 +31,7 @@ Open `index.html`, or run the Windows `.exe` built by GitHub Actions.
 - `supabase/schema.sql`: the database and the `gd_api` function. The game's address and publishable key are in `js/config.js`.
 
 ## Windows .exe
-Every push builds it: **Actions → Build Windows exe → Artifacts**.
+Every push builds it: **Actions → Build Windows exe → Artifacts**. `GeoDasher-Setup.exe` installs the game with desktop and Start menu shortcuts; `GeoDasher.exe` runs without installing.
 
 ## Accounts and owner
 Register in **Account**. The owner is the pre-made `MxrMC` account (`owner = true` in the `gd_users` table); change its password after the first login.

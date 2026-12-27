@@ -10,7 +10,7 @@
     "start": "electron .",
     "test": "node tests/solve.test.js",
     "engine": "sh tools/build-engine.sh",
-    "exe": "electron-builder --win portable --x64 --publish never"
+    "exe": "electron-builder --win nsis portable --x64 --publish never"
   },
   "devDependencies": {
     "electron": "^39.0.0",
@@ -18,8 +18,27 @@
   },
   "build": {
     "appId": "com.mxrgh.geodasher",
-    "files": ["index.html", "css/**", "js/**", "desktop/**", "CREDITS.md"],
-    "win": { "signAndEditExecutable": false },
-    "portable": { "artifactName": "GeoDasher.exe" }
+    "files": [
+      "index.html",
+      "css/**",
+      "js/**",
+      "desktop/**",
+      "CREDITS.md"
+    ],
+    "win": {
+      "signAndEditExecutable": false
+    },
+    "portable": {
+      "artifactName": "GeoDasher.exe"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "GeoDasher",
+      "artifactName": "GeoDasher-Setup.exe"
+    }
   }
 }
